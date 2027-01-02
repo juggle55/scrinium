@@ -591,8 +591,8 @@ func newRouteServer(t *testing.T) (s *accountServer, alice, bob things) {
 	for _, statement := range []string{
 		`INSERT INTO users (id, name, password_hash) VALUES (3, 'carol', '')`,
 		`INSERT INTO accounts (id, user_id, name, color) VALUES (999, 3, 'carol-secret', ''); INSERT INTO logins (id, account_id, username) VALUES (999, 999, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (999, 999, 'carol@x.test', '', '')`,
-		`INSERT INTO shares (id, owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (31, 3, 1, 'account', 999, 'read', ''), (32, 3, 2, 'account', 999, 'read', '')`,
-		`INSERT INTO ended_shares (id, owner_id, account_id, grantee_id, folder, since, at) SELECT 40 + user_id, user_id, MIN(id), 3, 'secret', '', '' FROM accounts WHERE user_id < 3 GROUP BY user_id`,
+		`INSERT INTO shares (id, owner_id, grantee_id, kind, account_id, permission, created_at) VALUES (31, 3, 1, 'account', 999, 'read', 1767225600000), (32, 3, 2, 'account', 999, 'read', 1767225600000)`,
+		`INSERT INTO ended_shares (id, owner_id, account_id, grantee_id, folder, since, at) SELECT 40 + user_id, user_id, MIN(id), 3, 'secret', 1767225600000, 1767225600000 FROM accounts WHERE user_id < 3 GROUP BY user_id`,
 	} {
 		if _, err := s.db.Exec(statement); err != nil {
 			t.Fatal(err)

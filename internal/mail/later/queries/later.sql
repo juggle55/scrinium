@@ -8,7 +8,7 @@ SELECT a.id, a.user_id FROM accounts AS a WHERE a.enabled AND NOT a.read_only
 
 -- name: NextDue :one
 -- When something is due next in an account, or an empty text.
-SELECT CAST(COALESCE(MIN(due_at), '') AS TEXT) AS due_at FROM (
+SELECT CAST(COALESCE(MIN(due_at), 0) AS INTEGER) AS due_at FROM (
     SELECT l.due_at FROM later AS l WHERE l.account_id = @account_id AND l.state <> 'back'
     UNION ALL SELECT w.due_at FROM awaited AS w WHERE w.account_id = @account_id AND NOT w.reminded);
 
@@ -41,7 +41,7 @@ UPDATE later SET told = 1 WHERE id = ?;
 
 -- name: Due :many
 -- cached is where the message is in the cache now, or 0.
-SELECT l.id, l.message_id, COALESCE(l.home_id, 0) AS home_id, l.due_at, l.state, COALESCE(m.id, 0) AS cached, COALESCE(m.conversation, 0) AS conversation, COALESCE(m.received_at, '') AS received_at
+SELECT l.id, l.message_id, COALESCE(l.home_id, 0) AS home_id, l.due_at, l.state, COALESCE(m.id, 0) AS cached, COALESCE(m.conversation, 0) AS conversation, CAST(COALESCE(m.received_at, 0) AS INTEGER) AS received_at
 FROM later AS l LEFT JOIN messages AS m ON m.id = (SELECT x.id FROM messages AS x JOIN mailboxes AS b ON b.id = x.mailbox_id
     WHERE b.account_id = l.account_id AND b.role = 'later' AND (x.id = l.cached_id OR x.message_id = l.message_id AND l.message_id <> '') ORDER BY x.id = l.cached_id DESC LIMIT 1)
 WHERE l.account_id = @account_id AND l.state <> 'back' AND l.due_at <= @now ORDER BY l.due_at, l.id LIMIT @max;
@@ -57,7 +57,7 @@ WHERE l.account_id = @account_id AND l.state = 'back' AND NOT l.told ORDER BY m.
 -- The place in the list of messages that are back, if the cache had to load them again. Times of messages
 -- have no fractions of a second. The plus sign makes SQLite look for the few ids instead of
 -- reading the folders.
-UPDATE messages SET returned_at = (SELECT substr(l.due_at, 1, 19) || 'Z' FROM later AS l WHERE l.account_id = @account_id AND l.state = 'back' AND l.message_id = messages.message_id ORDER BY l.due_at DESC LIMIT 1)
+UPDATE messages SET returned_at = (SELECT l.due_at / 1000 * 1000 FROM later AS l WHERE l.account_id = @account_id AND l.state = 'back' AND l.message_id = messages.message_id ORDER BY l.due_at DESC LIMIT 1)
 WHERE messages.returned_at IS NULL AND messages.message_id IN (SELECT l.message_id FROM later AS l WHERE l.account_id = @account_id AND l.state = 'back' AND l.message_id <> '')
     AND +messages.mailbox_id IN (SELECT b.id FROM mailboxes AS b WHERE b.account_id = @account_id
         AND (b.role = 'inbox' OR b.id IN (SELECT l.home_id FROM later AS l WHERE l.account_id = @account_id AND l.state = 'back')));
@@ -77,7 +77,7 @@ SELECT EXISTS (SELECT 1 FROM mailboxes WHERE account_id = ? AND role = 'later');
 
 -- name: Away :many
 -- Everything in the folder, what comes back first at the top, and at the end what has no time.
-SELECT m.id, COALESCE(l.due_at, '') AS due_at, COALESCE(l.home_id, 0) AS home_id, COALESCE(m.conversation, 0) AS conversation
+SELECT m.id, CAST(COALESCE(l.due_at, 0) AS INTEGER) AS due_at, COALESCE(l.home_id, 0) AS home_id, COALESCE(m.conversation, 0) AS conversation
 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id
     LEFT JOIN later AS l ON l.id = (SELECT x.id FROM later AS x WHERE x.account_id = a.id AND x.state <> 'back'
         AND (x.cached_id = m.id OR x.message_id = m.message_id AND x.message_id <> '') ORDER BY x.cached_id = m.id DESC LIMIT 1)

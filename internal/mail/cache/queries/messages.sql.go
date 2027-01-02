@@ -8,6 +8,8 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addSnippet = `-- name: AddSnippet :execrows
@@ -187,7 +189,7 @@ type ExchangedRow struct {
 	MailboxID  int64
 	AccountID  int64
 	Subject    string
-	ReceivedAt string
+	ReceivedAt db.Time
 	MessageID  string
 	Role       string
 	Sent       bool
@@ -605,7 +607,7 @@ type ReplaceMessageParams struct {
 	FromAddr       sql.NullString
 	ToJSON         sql.NullString
 	CcJSON         sql.NullString
-	ReceivedAt     string
+	ReceivedAt     db.Time
 	Size           sql.NullInt64
 	Flags          string
 	Seen           bool
@@ -613,7 +615,7 @@ type ReplaceMessageParams struct {
 	HasAttachments bool
 	Snippet        sql.NullString
 	Conversation   sql.NullInt64
-	ReturnedAt     sql.NullString
+	ReturnedAt     db.MaybeTime
 	Automatic      bool
 	Keywords       string
 }
@@ -651,7 +653,7 @@ func (q *Queries) ReplaceMessage(ctx context.Context, arg ReplaceMessageParams) 
 
 const saveAddress = `-- name: SaveAddress :execrows
 INSERT INTO addresses (account_id, addr, name, written, last_at)
-SELECT b.account_id, CAST(?1 AS TEXT), CAST(?2 AS TEXT), CAST(?3 AS BOOLEAN) AND COALESCE(b.role, '') = 'sent', CAST(?4 AS TEXT) FROM mailboxes AS b
+SELECT b.account_id, CAST(?1 AS TEXT), CAST(?2 AS TEXT), CAST(?3 AS BOOLEAN) AND COALESCE(b.role, '') = 'sent', CAST(?4 AS INTEGER) FROM mailboxes AS b
 WHERE b.id = CAST(?5 AS INTEGER) AND COALESCE(b.role, '') NOT IN ('junk', 'drafts')
 ON CONFLICT (account_id, addr) DO UPDATE SET
     name = iif(name = '' OR (excluded.name <> '' AND excluded.last_at > last_at), excluded.name, name),
@@ -663,7 +665,7 @@ type SaveAddressParams struct {
 	Addr      string
 	Name      string
 	Receiver  bool
-	At        string
+	At        int64
 	MailboxID int64
 }
 
@@ -701,7 +703,7 @@ type SaveMessageParams struct {
 	FromAddr       sql.NullString
 	ToJSON         sql.NullString
 	CcJSON         sql.NullString
-	ReceivedAt     string
+	ReceivedAt     db.Time
 	Size           sql.NullInt64
 	Flags          string
 	Seen           bool

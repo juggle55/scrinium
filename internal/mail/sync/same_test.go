@@ -27,7 +27,7 @@ func (e *env) share(folders ...string) {
 	_, err := e.db.Exec(`INSERT OR IGNORE INTO users (id, name, password_hash) VALUES (2, 'zoe', 'x')`)
 	e.must(err)
 	for _, name := range folders {
-		_, err := e.db.Exec(`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) VALUES (1, 2, 'mailbox', ?, 'read', '2026-05-01T10:00:00.000Z')`, e.box(name))
+		_, err := e.db.Exec(`INSERT INTO shares (owner_id, grantee_id, kind, mailbox_id, permission, created_at) VALUES (1, 2, 'mailbox', ?, 'read', 1777629600000)`, e.box(name))
 		e.must(err)
 		_, err = e.db.Exec(`INSERT INTO seen_here (user_id, message_id) SELECT 2, id FROM messages WHERE mailbox_id = ?`, e.box(name))
 		e.must(err)
@@ -59,7 +59,7 @@ func (e *env) ended() string {
 	return e.lines(`SELECT e.folder || '>' || u.name || '@' || e.since FROM ended_shares AS e JOIN users AS u ON u.id = e.grantee_id WHERE e.owner_id = 1 ORDER BY e.folder`)
 }
 
-const since = "@2026-05-01T10:00:00.000Z"
+const since = "@1777629600000"
 
 // watch notes everything that zoe gets to see until the function that it returns is called.
 func (e *env) watch() func() []string {
@@ -139,10 +139,9 @@ func TestRenamedElsewhere(t *testing.T) {
 			e.many("Work", "w", 2)
 			e.many("Other", "o", 4)
 			e.start(password)
-			e.eventuallyList("Other", "o4* o3* o2* o1*")
-			e.eventually("empty folder", func() string {
-				return e.lines(`SELECT uidvalidity > 0 FROM mailboxes WHERE name = 'Family/Kids/Empty'`)
-			}, "1")
+			e.eventually("messages", func() string {
+				return e.lines(`SELECT (SELECT COUNT(*) FROM messages) || ' ' || (SELECT COUNT(*) FROM mailboxes WHERE uidnext IS NULL)`)
+			}, "19 0") // without them, there is nothing to recognise a folder by
 			e.share("Family", "Family/Kids", "Family/Kids/Empty", "Work")
 			ids := []int64{e.box("Family"), e.box("Family/Kids"), e.box("Family/Kids/Empty"), e.box("Work")}
 			_, err := e.db.Exec(`UPDATE mail_settings SET archive_folder = 'Work'`)

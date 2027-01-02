@@ -8,6 +8,8 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addAdoptedCopy = `-- name: AddAdoptedCopy :exec
@@ -101,8 +103,8 @@ type AdoptDraftParams struct {
 	Rich       sql.NullString
 	InReplyTo  string
 	Refs       string
-	CreatedAt  string
-	UpdatedAt  string
+	CreatedAt  db.Time
+	UpdatedAt  db.Time
 	MessageID  string
 	CopyDigest string
 	Notice     string
@@ -212,7 +214,7 @@ func (q *Queries) CopiesOfDraft(ctx context.Context, arg CopiesOfDraftParams) ([
 
 const copiesToDelete = `-- name: CopiesToDelete :many
 SELECT c.id, c.account_id, c.draft_id, c.message_id, c.digest, c.mailbox, c.uidvalidity, c.uid,
-    CAST(MAX(c.later, iif(d.edited = 0, d.copy_at, '')) AS TEXT) AS at, CAST(NOT s.save_drafts AS BOOLEAN) AS unwanted
+    CAST(MAX(COALESCE(c.later, 0), iif(d.edited = 0, COALESCE(d.copy_at, 0), 0)) AS INTEGER) AS at, CAST(NOT s.save_drafts AS BOOLEAN) AS unwanted
 FROM draft_copies AS c JOIN accounts AS a ON a.id = c.account_id JOIN mail_settings AS s ON s.account_id = a.id
 LEFT JOIN drafts AS d ON d.id = c.draft_id LEFT JOIN mail_settings AS n ON n.account_id = d.account_id
 WHERE a.enabled AND NOT a.read_only AND (d.id IS NULL OR d.edited = 0
@@ -231,7 +233,7 @@ type CopiesToDeleteRow struct {
 	Mailbox     string
 	UIDValidity uint32
 	UID         uint32
-	At          string
+	At          int64
 	Unwanted    bool
 }
 
@@ -292,7 +294,7 @@ UPDATE draft_copies SET later = ? WHERE id = ?
 `
 
 type DeleteCopyLaterParams struct {
-	Later string
+	Later db.MaybeTime
 	ID    int64
 }
 
@@ -406,7 +408,7 @@ WHERE a.enabled AND NOT a.read_only AND s.save_drafts AND edited = 1 AND superse
 type DraftsToCopyRow struct {
 	ID        int64
 	AccountID int64
-	CopyAt    string
+	CopyAt    db.MaybeTime
 }
 
 // Drafts whose copy is missing or old.
@@ -615,7 +617,7 @@ UPDATE drafts SET superseded_by = ?, superseded_at = ?, message_id = '', copied 
 
 type SupersedeParams struct {
 	SupersededBy int64
-	SupersededAt string
+	SupersededAt db.MaybeTime
 	ID           int64
 }
 

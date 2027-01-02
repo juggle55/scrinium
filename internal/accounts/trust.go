@@ -89,10 +89,10 @@ func (s *Store) Unsubscribed(ctx context.Context, userID int64, list string) (*U
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
-	return &Unsubscribed{UnsubscribeWay(row.Way), row.At}, err
+	return &Unsubscribed{UnsubscribeWay(row.Way), row.At.String()}, err
 }
 
 // SetUnsubscribed notes it.
 func (s *Store) SetUnsubscribed(ctx context.Context, userID int64, list string, way UnsubscribeWay) error {
-	return s.q.SetUnsubscribed(ctx, queries.SetUnsubscribedParams{UserID: userID, List: list, Way: string(way), At: db.Timestamp(time.Now())})
+	return s.q.SetUnsubscribed(ctx, queries.SetUnsubscribedParams{UserID: userID, List: list, Way: string(way), At: db.At(time.Now())})
 }

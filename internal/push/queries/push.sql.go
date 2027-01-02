@@ -7,6 +7,8 @@ package queries
 
 import (
 	"context"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const countOtherDevices = `-- name: CountOtherDevices :one
@@ -52,7 +54,7 @@ const deleteOldReminders = `-- name: DeleteOldReminders :exec
 DELETE FROM shown_reminders WHERE expires_at < ?1
 `
 
-func (q *Queries) DeleteOldReminders(ctx context.Context, now int64) error {
+func (q *Queries) DeleteOldReminders(ctx context.Context, now db.Time) error {
 	_, err := q.db.ExecContext(ctx, deleteOldReminders, now)
 	return err
 }
@@ -95,14 +97,14 @@ FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires
 
 type DevicesParams struct {
 	SessionID int64
-	Now       string
+	Now       db.Time
 	UserID    int64
 }
 
 type DevicesRow struct {
 	ID        int64
 	Name      string
-	CreatedAt string
+	CreatedAt db.Time
 	Current   bool
 }
 
@@ -143,7 +145,7 @@ WHERE s.expires_at > ?1 AND d.user_id = ?2 AND (CAST(?3 AS INTEGER) = 0 OR EXIST
 `
 
 type DevicesToNotifyParams struct {
-	Now       string
+	Now       db.Time
 	UserID    int64
 	AccountID int64
 }
@@ -194,8 +196,8 @@ INSERT OR IGNORE INTO shown_reminders (user_id, mark, at, expires_at) VALUES (?,
 type MarkShownParams struct {
 	UserID    int64
 	Mark      []byte
-	At        int64
-	ExpiresAt int64
+	At        db.MaybeTime
+	ExpiresAt db.Time
 }
 
 func (q *Queries) MarkShown(ctx context.Context, arg MarkShownParams) (int64, error) {
@@ -275,7 +277,7 @@ type PutDeviceParams struct {
 	Contact         string
 	Name            string
 	Language        string
-	CreatedAt       string
+	CreatedAt       db.Time
 }
 
 func (q *Queries) PutDevice(ctx context.Context, arg PutDeviceParams) error {
@@ -293,11 +295,11 @@ func (q *Queries) PutDevice(ctx context.Context, arg PutDeviceParams) error {
 }
 
 const remindAgain = `-- name: RemindAgain :execrows
-UPDATE shown_reminders SET again_at = ?1, expires_at = MAX(expires_at, CAST(?2 AS INTEGER)) WHERE user_id = ?3 AND mark = ?4 AND at > 0
+UPDATE shown_reminders SET again_at = ?1, expires_at = MAX(expires_at, CAST(?2 AS INTEGER)) WHERE user_id = ?3 AND mark = ?4 AND at IS NOT NULL
 `
 
 type RemindAgainParams struct {
-	AgainAt   int64
+	AgainAt   db.MaybeTime
 	ExpiresAt int64
 	UserID    int64
 	Mark      []byte
@@ -325,11 +327,11 @@ ORDER BY u.id
 type RemindedUsersRow struct {
 	ID                 int64
 	TimeZone           string
-	RemindersCheckedAt int64
-	RemindersSince     int64
+	RemindersCheckedAt db.MaybeTime
+	RemindersSince     db.MaybeTime
 }
 
-func (q *Queries) RemindedUsers(ctx context.Context, now string) ([]RemindedUsersRow, error) {
+func (q *Queries) RemindedUsers(ctx context.Context, now db.Time) ([]RemindedUsersRow, error) {
 	rows, err := q.db.QueryContext(ctx, remindedUsers, now)
 	if err != nil {
 		return nil, err
@@ -358,13 +360,13 @@ func (q *Queries) RemindedUsers(ctx context.Context, now string) ([]RemindedUser
 }
 
 const remindersAgain = `-- name: RemindersAgain :many
-SELECT mark, at, again_at FROM shown_reminders WHERE user_id = ? AND again_at > 0 ORDER BY again_at, mark
+SELECT mark, at, again_at FROM shown_reminders WHERE user_id = ? AND again_at IS NOT NULL ORDER BY again_at, mark
 `
 
 type RemindersAgainRow struct {
 	Mark    []byte
-	At      int64
-	AgainAt int64
+	At      db.MaybeTime
+	AgainAt db.MaybeTime
 }
 
 func (q *Queries) RemindersAgain(ctx context.Context, userID int64) ([]RemindersAgainRow, error) {
@@ -410,7 +412,7 @@ UPDATE users SET reminders_checked_at = ? WHERE id = ?
 `
 
 type SetRemindersCheckedParams struct {
-	RemindersCheckedAt int64
+	RemindersCheckedAt db.MaybeTime
 	ID                 int64
 }
 
@@ -489,13 +491,13 @@ func (q *Queries) StartReminders(ctx context.Context, arg StartRemindersParams) 
 }
 
 const takeReminderAgain = `-- name: TakeReminderAgain :execrows
-UPDATE shown_reminders SET again_at = 0 WHERE user_id = ? AND mark = ? AND again_at = ?
+UPDATE shown_reminders SET again_at = NULL WHERE user_id = ? AND mark = ? AND again_at = ?
 `
 
 type TakeReminderAgainParams struct {
 	UserID  int64
 	Mark    []byte
-	AgainAt int64
+	AgainAt db.MaybeTime
 }
 
 func (q *Queries) TakeReminderAgain(ctx context.Context, arg TakeReminderAgainParams) (int64, error) {
@@ -518,7 +520,7 @@ FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires
 `
 
 type TargetParams struct {
-	Now string
+	Now db.Time
 	ID  int64
 }
 

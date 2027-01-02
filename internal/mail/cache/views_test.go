@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/search"
 )
 
@@ -49,8 +50,11 @@ func (e *searchEnv) menu(user int64) string {
 }
 
 // letter is a message that says by its subject where it is. The number is its time.
+// minute is a time long ago, in the minutes after it.
+func minute(n int64) time.Time { return time.Unix(1_700_000_040+n*60, 0) }
+
 func letter(uid int, subject string, flags ...string) Envelope {
-	return Envelope{UID: uint32(uid), MessageID: subject, ThreadKey: subject, Subject: subject, ReceivedAt: time.Unix(int64(uid)*60, 0), Flags: flags}
+	return Envelope{UID: uint32(uid), MessageID: subject, ThreadKey: subject, Subject: subject, ReceivedAt: minute(int64(uid)), Flags: flags}
 }
 
 func TestViews(t *testing.T) {
@@ -265,8 +269,8 @@ func TestReturnedStandsWhereItCameBack(t *testing.T) {
 		e.save("1/INBOX", letter(i+1, fmt.Sprint("m", i+1), `\Flagged`))
 	}
 	e.save("2/INBOX", letter(5, "other", `\Flagged`))
-	back := func(subject string, minute int64) {
-		if _, err := e.db.Exec(`UPDATE messages SET returned_at = ? WHERE subject = ?`, formatTime(time.Unix(minute*60+30, 0)), subject); err != nil {
+	back := func(subject string, at int64) {
+		if _, err := e.db.Exec(`UPDATE messages SET returned_at = ? WHERE subject = ?`, db.At(minute(at).Add(30*time.Second)), subject); err != nil {
 			t.Fatal(err)
 		}
 	}

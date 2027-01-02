@@ -134,7 +134,7 @@ func TestRemindersOfOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec(`INSERT INTO users (id, name, password_hash) VALUES (77, 'grantee', '')`)
-	exec(`INSERT INTO shares (owner_id, grantee_id, kind, collection_id, permission, created_at) SELECT user_id, 77, 'calendar', id, 'read', '' FROM dav_collections LIMIT 1`)
+	exec(`INSERT INTO shares (owner_id, grantee_id, kind, collection_id, permission, created_at) SELECT user_id, 77, 'calendar', id, 'read', 1767225600000 FROM dav_collections LIMIT 1`)
 	day := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
 	of := func(user int64) string {
 		t.Helper()

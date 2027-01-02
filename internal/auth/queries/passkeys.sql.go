@@ -8,6 +8,7 @@ package queries
 import (
 	"context"
 
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/webauthn"
 )
 
@@ -24,7 +25,7 @@ type AddPasskeyParams struct {
 	RpID         string
 	Counter      uint32
 	Name         string
-	CreatedAt    string
+	CreatedAt    db.Time
 }
 
 func (q *Queries) AddPasskey(ctx context.Context, arg AddPasskeyParams) (int64, error) {
@@ -187,7 +188,7 @@ UPDATE passkeys SET counter = max(counter, CAST(?1 AS INTEGER)), copied = copied
 type PasskeyUsedParams struct {
 	Counter    int64
 	Copied     bool
-	LastUsedAt string
+	LastUsedAt db.MaybeTime
 	ID         int64
 }
 
@@ -214,8 +215,8 @@ type PasskeysParams struct {
 type PasskeysRow struct {
 	ID         int64
 	Name       string
-	CreatedAt  string
-	LastUsedAt string
+	CreatedAt  db.Time
+	LastUsedAt db.MaybeTime
 	Elsewhere  bool
 	Copied     bool
 }

@@ -15,8 +15,8 @@ SELECT sync_feeds_minutes FROM users WHERE id = ?;
 
 -- name: Reschedule :exec
 -- Those that do not work wait as long as before.
-UPDATE subscriptions SET next_at = CAST(strftime('%s', last_success) AS INTEGER) + iif(CAST(@minutes AS INTEGER) = 0, every_seconds, CAST(@minutes AS INTEGER) * 60)
-WHERE failures = 0 AND last_success <> '' AND collection_id IN (SELECT id FROM dav_collections WHERE user_id = @user_id AND subscribed);
+UPDATE subscriptions SET next_at = last_success + iif(CAST(@minutes AS INTEGER) = 0, every_seconds, CAST(@minutes AS INTEGER) * 60) * 1000
+WHERE failures = 0 AND last_success IS NOT NULL AND collection_id IN (SELECT id FROM dav_collections WHERE user_id = @user_id AND subscribed);
 
 -- name: SetLoaded :exec
 UPDATE subscriptions SET etag = ?, last_modified = ?, every_seconds = ?, next_at = ?, failures = 0, last_success = ?, error_text = '', left_out = ? WHERE collection_id = ?;

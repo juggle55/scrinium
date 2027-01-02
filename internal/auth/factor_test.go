@@ -120,7 +120,7 @@ func TestTurningOnTheSecondFactor(t *testing.T) {
 	if len(codes) != recoveryCodes || len(codes[0]) != len("ABCD-EFGH-JKLM-NPQR") || codes[0] == codes[1] {
 		t.Errorf("recovery codes: %v", codes)
 	}
-	if f, err := s.SecondFactor(t.Context(), 1); err != nil || !f.On || f.Since != db.Timestamp(c.t) || f.CodesLeft != recoveryCodes {
+	if f, err := s.SecondFactor(t.Context(), 1); err != nil || !f.On || f.Since != db.At(c.t).String() || f.CodesLeft != recoveryCodes {
 		t.Errorf("after: %+v, %v", f, err)
 	}
 	if _, err := s.AddSecondFactor(t.Context(), 1, first.ID, n.Setup, a.next()); err != ErrSetupOver {

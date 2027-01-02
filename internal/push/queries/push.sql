@@ -86,13 +86,13 @@ ORDER BY u.id;
 INSERT OR IGNORE INTO shown_reminders (user_id, mark, at, expires_at) VALUES (?, ?, ?, ?);
 
 -- name: RemindAgain :execrows
-UPDATE shown_reminders SET again_at = @again_at, expires_at = MAX(expires_at, CAST(@expires_at AS INTEGER)) WHERE user_id = @user_id AND mark = @mark AND at > 0;
+UPDATE shown_reminders SET again_at = @again_at, expires_at = MAX(expires_at, CAST(@expires_at AS INTEGER)) WHERE user_id = @user_id AND mark = @mark AND at IS NOT NULL;
 
 -- name: RemindersAgain :many
-SELECT mark, at, again_at FROM shown_reminders WHERE user_id = ? AND again_at > 0 ORDER BY again_at, mark;
+SELECT mark, at, again_at FROM shown_reminders WHERE user_id = ? AND again_at IS NOT NULL ORDER BY again_at, mark;
 
 -- name: TakeReminderAgain :execrows
-UPDATE shown_reminders SET again_at = 0 WHERE user_id = ? AND mark = ? AND again_at = ?;
+UPDATE shown_reminders SET again_at = NULL WHERE user_id = ? AND mark = ? AND again_at = ?;
 
 -- name: MayArchive :one
 -- Whether a user can move messages of an inbox to the archive: it has one, and is not only to be read.

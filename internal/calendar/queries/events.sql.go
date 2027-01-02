@@ -7,7 +7,8 @@ package queries
 
 import (
 	"context"
-	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addEvent = `-- name: AddEvent :exec
@@ -17,8 +18,8 @@ INSERT INTO events (object_id, collection_id, first_at, last_at) VALUES (?, ?, ?
 type AddEventParams struct {
 	ObjectID     int64
 	CollectionID int64
-	FirstAt      int64
-	LastAt       sql.NullInt64
+	FirstAt      db.Time
+	LastAt       db.MaybeTime
 }
 
 func (q *Queries) AddEvent(ctx context.Context, arg AddEventParams) error {
@@ -69,7 +70,7 @@ WHERE (c.user_id = ?1 OR EXISTS (SELECT 1 FROM working_shares AS w WHERE w.grant
 
 type EventsBetweenParams struct {
 	UserID int64
-	Before int64
+	Before db.Time
 	From   int64
 }
 
@@ -124,7 +125,7 @@ WHERE ((c.user_id = ?1 AND NOT c.hidden AND NOT EXISTS (SELECT 1 FROM subscripti
 
 type EventsWithAlarmsParams struct {
 	UserID int64
-	Before int64
+	Before db.Time
 	From   int64
 }
 

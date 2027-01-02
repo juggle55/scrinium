@@ -11,6 +11,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar/queries"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/phrase"
 )
@@ -53,10 +54,9 @@ func read(data string) (uid string, index davstore.Index, err error) {
 		return readTask(data, obj.UID)
 	}
 	first, last := obj.Bounds()
-	end := sql.NullInt64{Int64: last.Unix(), Valid: !last.IsZero()}
 	return obj.UID, func(ctx context.Context, tx *sql.Tx, collectionID, objectID int64) error {
 		q := queries.New(tx)
-		if err := q.AddEvent(ctx, queries.AddEventParams{ObjectID: objectID, CollectionID: collectionID, FirstAt: first.Unix(), LastAt: end}); err != nil {
+		if err := q.AddEvent(ctx, queries.AddEventParams{ObjectID: objectID, CollectionID: collectionID, FirstAt: db.At(first), LastAt: db.Maybe(last)}); err != nil {
 			return err
 		}
 		for _, t := range obj.Texts() {
@@ -134,7 +134,7 @@ func (s *Store) Calendars(ctx context.Context, userID int64) ([]Calendar, error)
 		calendar := Calendar{ID: c.ID, AccountID: davstore.Of(c.AccountID), Name: c.Name, Color: c.Color, ReadOnly: !c.Writable, ServerReadOnly: c.ReadOnly, Hidden: c.Hidden,
 			Unreadable: int(c.Unreadable), Invitations: c.Invitations}
 		if c.Subscribed {
-			calendar.Subscription = &Subscription{Host: c.Host, Remind: c.Remind, LastSuccess: c.LastSuccess}
+			calendar.Subscription = &Subscription{Host: c.Host, Remind: c.Remind, LastSuccess: c.LastSuccess.Seconds()}
 			calendar.Unreadable += int(c.LeftOut)
 			if c.ErrorText != "" {
 				if err := json.Unmarshal([]byte(c.ErrorText), &calendar.Subscription.LastError); err != nil {

@@ -198,7 +198,7 @@ func (s *Store) Bookmark(ctx context.Context, mailboxID int64) (Bookmark, error)
 func (s *Store) SetBookmark(ctx context.Context, mailboxID int64, b Bookmark) error {
 	return s.q.SetBookmark(ctx, queries.SetBookmarkParams{
 		UIDValidity: number(b.UIDValidity), UIDNext: number(b.UIDNext), HighestModSeq: modSeqOrNull(b.HighestModSeq),
-		LastSyncedAt: text(formatTime(time.Now())), ID: mailboxID,
+		LastSyncedAt: db.At(time.Now()).Some(), ID: mailboxID,
 	})
 }
 
@@ -211,7 +211,8 @@ func (s *Store) StartValidity(ctx context.Context, mailboxID int64, validity uin
 
 // LastSynced returns when any folder of an account was last synced, or "".
 func (s *Store) LastSynced(ctx context.Context, accountID int64) (string, error) {
-	return s.q.LastSynced(ctx, accountID)
+	at, err := s.q.LastSynced(ctx, accountID)
+	return db.OrNone(at).Seconds(), err
 }
 
 // Evidence is a message that a folder is known by.
@@ -263,7 +264,7 @@ func (s *Store) BeginAgain(ctx context.Context, mailboxID int64, validity uint32
 }
 
 func recordEnded(ctx context.Context, q *queries.Queries, mailboxID int64) error {
-	return q.RecordEndedShares(ctx, queries.RecordEndedSharesParams{At: db.Timestamp(time.Now()), MailboxID: mailboxID})
+	return q.RecordEndedShares(ctx, queries.RecordEndedSharesParams{At: db.At(time.Now()), MailboxID: mailboxID})
 }
 
 // Loaded says that all messages of a mailbox are here. What was read of it and has not come back is forgotten.
@@ -311,7 +312,7 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 			MessageID: orNull(m.MessageID), InReplyTo: orNull(m.InReplyTo), ThreadKey: orNull(m.ThreadKey),
 			Subject: text(m.Subject), FromName: text(m.From.Name), FromAddr: text(m.From.Addr),
 			ToJSON: text(addressJSON(m.To)), CcJSON: text(addressJSON(m.Cc)),
-			ReceivedAt: formatTime(m.ReceivedAt), Size: number(m.Size),
+			ReceivedAt: inList(m.ReceivedAt), Size: number(m.Size),
 			Flags: m.Flags.String(), Seen: m.Flags.has(`\Seen`), Flagged: m.Flags.has(`\Flagged`), HasAttachments: m.HasAttachments, Automatic: m.Automatic, Keywords: m.Flags.keywords(),
 		})
 	})
@@ -348,12 +349,12 @@ func (s *Store) UpdateFlags(ctx context.Context, mailboxID int64, updates []Flag
 func (s *Store) saveAddresses(ctx context.Context, mailboxID int64, messages []Envelope) error {
 	type seen struct {
 		Address
-		at       string
+		at       db.Time
 		receiver bool
 	}
 	var all []seen
 	for _, m := range messages {
-		at := formatTime(m.ReceivedAt)
+		at := inList(m.ReceivedAt)
 		all = append(all, seen{m.From, at, false})
 		for _, a := range slices.Concat(m.To, m.Cc) {
 			all = append(all, seen{a, at, true})
@@ -362,7 +363,7 @@ func (s *Store) saveAddresses(ctx context.Context, mailboxID int64, messages []E
 	all = slices.DeleteFunc(all, func(a seen) bool { return !strings.Contains(a.Addr, "@") })
 	_, err := s.each(ctx, len(all), func(q *queries.Queries, i int) (int64, error) {
 		a := all[i]
-		return q.SaveAddress(ctx, queries.SaveAddressParams{Addr: a.Addr, Name: a.Name, Receiver: a.receiver, At: a.at, MailboxID: mailboxID})
+		return q.SaveAddress(ctx, queries.SaveAddressParams{Addr: a.Addr, Name: a.Name, Receiver: a.receiver, At: int64(a.at), MailboxID: mailboxID})
 	})
 	return err
 }
@@ -405,7 +406,9 @@ func (s *Store) Forget(ctx context.Context, accountID int64, folder string, uidV
 	return mailboxID, s.Delete(ctx, mailboxID, uids)
 }
 
-func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+// inList is a time that messages are sorted by. It has no fractions of a second, as in IMAP: cursors have none either, and
+// would skip messages.
+func inList(t time.Time) db.Time { return db.At(t.Truncate(time.Second)) }
 
 func addressJSON(list []Address) string {
 	if list == nil {

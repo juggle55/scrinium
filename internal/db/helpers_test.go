@@ -6,7 +6,6 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 func TestTransaction(t *testing.T) {
@@ -36,22 +35,6 @@ func TestTransaction(t *testing.T) {
 		if n := users(); (n == 1) != (want == nil) {
 			t.Errorf("%d users after %v", n, want)
 		}
-	}
-}
-
-func TestTimestampIsLikeTheSchema(t *testing.T) {
-	database, err := Open(context.Background(), filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
-	at := time.Date(2026, 1, 2, 4, 4, 5, 70e6, time.FixedZone("", 3600))
-	var want string
-	if err := database.QueryRow(`SELECT strftime('%Y-%m-%dT%H:%M:%fZ', ?)`, at.UTC().Format(time.RFC3339Nano)).Scan(&want); err != nil {
-		t.Fatal(err)
-	}
-	if got := Timestamp(at); got != want {
-		t.Errorf("%s, want %s", got, want)
 	}
 }
 

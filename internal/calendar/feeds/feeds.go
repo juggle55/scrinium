@@ -29,6 +29,7 @@ import (
 	"github.com/juggle55/scrinium/internal/contain"
 	"github.com/juggle55/scrinium/internal/dav"
 	"github.com/juggle55/scrinium/internal/davstore"
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/events"
 	"github.com/juggle55/scrinium/internal/invalid"
 	"github.com/juggle55/scrinium/internal/phrase"
@@ -178,7 +179,7 @@ func (s *Service) Subscribe(ctx context.Context, userID int64, in NewSubscriptio
 		if err != nil {
 			return err
 		}
-		return s.q.WithTx(tx).AddSubscription(ctx, queries.AddSubscriptionParams{CollectionID: id, AddressEnc: sealed, Host: u.Hostname(), NextAt: s.now().Add(c.every).Unix()})
+		return s.q.WithTx(tx).AddSubscription(ctx, queries.AddSubscriptionParams{CollectionID: id, AddressEnc: sealed, Host: u.Hostname(), NextAt: db.At(s.now().Add(c.every))})
 	}); err != nil {
 		return 0, err
 	}
@@ -329,7 +330,7 @@ func (s *Service) next(ctx context.Context) (wait time.Duration, err error) {
 		return 0, err
 	}
 	now := s.now()
-	due := time.Unix(row.NextAt, 0)
+	due := row.NextAt.Time()
 	// The second case is a clock that was set back.
 	if now.Before(due) && due.Sub(now) <= longest {
 		return due.Sub(now), nil
@@ -352,7 +353,7 @@ func (s *Service) next(ctx context.Context) (wait time.Duration, err error) {
 	if err != nil {
 		return 0, err
 	}
-	err = s.q.SetFailed(ctx, queries.SetFailedParams{NextAt: now.Add(pause).Unix(), ErrorText: string(text), CollectionID: row.CollectionID})
+	err = s.q.SetFailed(ctx, queries.SetFailedParams{NextAt: db.At(now.Add(pause)), ErrorText: string(text), CollectionID: row.CollectionID})
 	s.publish(row.UserID, events.TypeCalendarStatus)
 	return 0, err
 }
@@ -377,7 +378,7 @@ func (s *Service) again(ctx context.Context, row queries.NextSubscriptionRow) er
 	if f.unchanged {
 		// How often is in the file, which nobody has sent.
 		every := chosen(row.SyncFeedsMinutes, time.Duration(row.EverySeconds)*time.Second)
-		err := s.q.SetUnchanged(ctx, queries.SetUnchangedParams{NextAt: s.now().Add(every).Unix(), LastSuccess: s.stamp(), CollectionID: row.CollectionID})
+		err := s.q.SetUnchanged(ctx, queries.SetUnchangedParams{NextAt: db.At(s.now().Add(every)), LastSuccess: db.At(s.now()).Some(), CollectionID: row.CollectionID})
 		s.publish(row.UserID, events.TypeCalendarStatus)
 		return err
 	}
@@ -396,8 +397,8 @@ func (s *Service) keep(ctx context.Context, userID, id int64, c contents, f file
 		minutes, err = s.q.FeedsMinutes(ctx, userID)
 	}
 	if err == nil {
-		err = s.q.SetLoaded(ctx, queries.SetLoadedParams{Etag: f.etag, LastModified: f.lastModified, EverySeconds: int64(c.every / time.Second), NextAt: s.now().Add(chosen(minutes, c.every)).Unix(),
-			LastSuccess: s.stamp(), LeftOut: int64(c.leftOut), CollectionID: id})
+		err = s.q.SetLoaded(ctx, queries.SetLoadedParams{Etag: f.etag, LastModified: f.lastModified, EverySeconds: int64(c.every / time.Second), NextAt: db.At(s.now().Add(chosen(minutes, c.every))),
+			LastSuccess: db.At(s.now()).Some(), LeftOut: int64(c.leftOut), CollectionID: id})
 	}
 	if changed {
 		s.publish(userID, events.TypeCalendarChanged)
@@ -422,5 +423,3 @@ func (s *Service) PaceChanged(ctx context.Context, userID int64, minutes int) er
 	s.look()
 	return err
 }
-
-func (s *Service) stamp() string { return s.now().UTC().Format(time.RFC3339) }

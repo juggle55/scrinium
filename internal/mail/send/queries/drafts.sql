@@ -62,7 +62,7 @@ UPDATE drafts SET notice = ? WHERE drafts.id = (SELECT d.superseded_by FROM draf
 UPDATE drafts SET version = version + 1, copy_at = ?, superseded_by = 0 WHERE id = ?;
 
 -- name: CloseDraft :execrows
-UPDATE drafts SET copy_at = '', notice = iif(notice IN ('changedElsewhere', 'changedTwice'), '', notice)
+UPDATE drafts SET copy_at = NULL, notice = iif(notice IN ('changedElsewhere', 'changedTwice'), '', notice)
 WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);
 
 -- name: DeleteDraft :execrows

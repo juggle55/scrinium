@@ -83,7 +83,10 @@ func (s *Service) SecondFactor(ctx context.Context, userID int64) (SecondFactor,
 	if errors.Is(err, sql.ErrNoRows) {
 		return SecondFactor{}, nil
 	}
-	return SecondFactor{On: err == nil, Since: f.CreatedAt, CodesLeft: f.CodesLeft}, err
+	if err != nil {
+		return SecondFactor{}, err
+	}
+	return SecondFactor{On: true, Since: f.CreatedAt.String(), CodesLeft: f.CodesLeft}, nil
 }
 
 // NewFactor is what an app needs.
@@ -124,7 +127,7 @@ func (s *Service) AddSecondFactor(ctx context.Context, userID, sessionID int64, 
 	}
 	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) (err error) {
 		q := s.q.WithTx(tx)
-		if err := q.PutSecondFactor(ctx, queries.PutSecondFactorParams{UserID: userID, KeyEnc: sealed, LastStep: step, CreatedAt: db.Timestamp(s.now())}); err != nil {
+		if err := q.PutSecondFactor(ctx, queries.PutSecondFactorParams{UserID: userID, KeyEnc: sealed, LastStep: step, CreatedAt: db.At(s.now())}); err != nil {
 			return err
 		}
 		codes, err = newRecoveryCodes(ctx, q, userID)

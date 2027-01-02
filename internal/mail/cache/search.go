@@ -162,9 +162,9 @@ func condition(userID int64, c search.Condition) (sql string, args []any) {
 	case search.Attachment:
 		return "(m.has_attachments = 1)", nil
 	case search.Before:
-		return "(m.received_at < ?)", []any{formatTime(c.Time)}
+		return "(m.received_at < ?)", []any{inList(c.Time)}
 	case search.After:
-		return "(m.received_at >= ?)", []any{formatTime(c.Time)}
+		return "(m.received_at >= ?)", []any{inList(c.Time)}
 	}
 	if search.Indexed(c.Text) {
 		return "(" + inIndex + ")", []any{matchTerm(c)}

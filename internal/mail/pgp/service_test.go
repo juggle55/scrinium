@@ -295,7 +295,7 @@ func TestKeysOfEndedLogins(t *testing.T) {
 	t.Parallel()
 	s, database := newService(t)
 	exchange(t, s)
-	_, err := database.Exec(`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (10, x'01', 1, '', '', '2999-01-01T00:00:00.000Z'), (20, x'02', 2, '', '', '2001-01-01T00:00:00.000Z')`)
+	_, err := database.Exec(`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (10, x'01', 1, 1767225600000, 1767225600000, 32472144000000), (20, x'02', 2, 1767225600000, 1767225600000, 978307200000)`)
 	must(t, err)
 	s.sweep(t.Context())
 	if len(s.unlockedKeys(alice, 10)) != 1 || len(s.unlockedKeys(bob, 20)) != 0 {

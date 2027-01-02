@@ -67,10 +67,7 @@ func (s *Service) dispatch(ctx context.Context, start func(id int64)) (wait time
 		if busy[m.AccountID] {
 			continue // the end of that attempt wakes us
 		}
-		due, err := time.Parse(time.RFC3339, m.NextAttemptAt)
-		if err != nil {
-			return 0, err
-		}
+		due := m.NextAttemptAt.Time()
 		if left := time.Until(due); left > 0 {
 			// While the computer sleeps, timers stand still.
 			wait = min(wait, left, time.Minute)
@@ -198,10 +195,10 @@ func (s *Service) attempt(ctx context.Context, id int64) (userID int64) {
 // storeSuccess removes the draft. The message goes as well, unless its copy
 // is still to be stored.
 func (s *Service) storeSuccess(ctx context.Context, m message, saveSent bool) error {
-	if err := s.q.NoteUnsubscribed(ctx, queries.NoteUnsubscribedParams{At: db.Timestamp(time.Now()), ID: m.id}); err != nil {
+	if err := s.q.NoteUnsubscribed(ctx, queries.NoteUnsubscribedParams{At: db.At(time.Now()), ID: m.id}); err != nil {
 		slog.Error("cannot note that a newsletter was ended", "err", err) // the message is sent all the same
 	}
-	if n, err := s.q.AwaitAnswer(ctx, queries.AwaitAnswerParams{Now: db.Timestamp(time.Now()), ID: m.id}); err != nil {
+	if n, err := s.q.AwaitAnswer(ctx, queries.AwaitAnswerParams{Now: int64(db.At(time.Now())), ID: m.id}); err != nil {
 		slog.Error("cannot note that a message waits for an answer", "err", err)
 	} else if n > 0 {
 		s.hub.Publish(m.userID, events.Event{Type: events.TypeLaterChanged, Data: struct{}{}})
@@ -243,7 +240,7 @@ func (s *Service) storeFailure(store, ctx context.Context, m message, cause erro
 
 func (s *Service) postpone(ctx context.Context, m message, state State, reason phrase.Text) error {
 	wait := retry.Delay(s.opts.MinBackoff, s.opts.MaxBackoff, m.attempts)
-	return s.q.Postpone(ctx, queries.PostponeParams{State: string(state), ErrorText: toJSON(reason), NextAttemptAt: db.Timestamp(time.Now().Add(wait)), ID: m.id})
+	return s.q.Postpone(ctx, queries.PostponeParams{State: string(state), ErrorText: toJSON(reason), NextAttemptAt: db.At(time.Now().Add(wait)), ID: m.id})
 }
 
 // toJSON returns a text for the column error_text.

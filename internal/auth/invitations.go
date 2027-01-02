@@ -54,10 +54,11 @@ func (s *Service) Invite(ctx context.Context, id, by int64) (invitation *Invitat
 // invite stores a new invitation. by is an administrator, or 0 for the command line.
 func (s *Service) invite(ctx context.Context, q *queries.Queries, id, by int64) (*Invitation, error) {
 	now := s.now()
-	i := Invitation{Token: newToken(), ExpiresAt: db.Timestamp(now.Add(InvitationTime))}
+	until := db.At(now.Add(InvitationTime))
+	i := Invitation{Token: newToken(), ExpiresAt: until.String()}
 	return &i, q.PutInvitation(ctx, queries.PutInvitationParams{
 		UserID: id, TokenHash: hashToken(i.Token), CreatedBy: sql.NullInt64{Int64: by, Valid: by != 0},
-		CreatedAt: db.Timestamp(now), ExpiresAt: i.ExpiresAt,
+		CreatedAt: db.At(now), ExpiresAt: until,
 	})
 }
 
@@ -75,7 +76,7 @@ func (s *Service) Invited(ctx context.Context, token string, ip netip.Addr) (Use
 }
 
 func (s *Service) invited(ctx context.Context, q *queries.Queries, token string) (User, error) {
-	found, err := q.OpenInvitation(ctx, queries.OpenInvitationParams{TokenHash: hashToken(token), Now: db.Timestamp(s.now())})
+	found, err := q.OpenInvitation(ctx, queries.OpenInvitationParams{TokenHash: hashToken(token), Now: db.At(s.now())})
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return User{}, ErrInvitation
@@ -107,7 +108,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, token, password string, 
 		if err != nil {
 			return err
 		}
-		if err := q.UseInvitation(ctx, queries.UseInvitationParams{UsedAt: db.Timestamp(s.now()), UserID: user.ID}); err != nil {
+		if err := q.UseInvitation(ctx, queries.UseInvitationParams{UsedAt: db.At(s.now()).Some(), UserID: user.ID}); err != nil {
 			return err
 		}
 		if err := s.putPassword(ctx, q, user.ID, hash); err != nil {

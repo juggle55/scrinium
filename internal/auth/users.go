@@ -37,13 +37,13 @@ type UserEntry struct {
 
 // Users lists all users by name.
 func (s *Service) Users(ctx context.Context) ([]UserEntry, error) {
-	found, err := s.q.Users(ctx, db.Timestamp(s.now()))
+	found, err := s.q.Users(ctx, db.At(s.now()))
 	if err != nil {
 		return nil, err
 	}
 	list := []UserEntry{}
 	for _, u := range found {
-		list = append(list, UserEntry(u))
+		list = append(list, UserEntry{u.ID, u.Name, u.Admin, u.Locked, db.OrNone(u.LastSeenAt).String(), db.OrNone(u.InvitedUntil).String(), u.LastAdmin, u.SecondFactor})
 	}
 	return list, nil
 }
@@ -104,7 +104,7 @@ func (s *Service) newHash(ctx context.Context, password string) (hash string, er
 // putPassword stores the hash of a new password, or none. An open invitation ends:
 // it would let someone replace what was just chosen.
 func (s *Service) putPassword(ctx context.Context, q *queries.Queries, id int64, hash string) error {
-	n, err := q.SetPassword(ctx, queries.SetPasswordParams{PasswordHash: hash, UpdatedAt: db.Timestamp(s.now()), ID: id})
+	n, err := q.SetPassword(ctx, queries.SetPasswordParams{PasswordHash: hash, UpdatedAt: db.At(s.now()), ID: id})
 	if err := expectRow(ErrUserNotFound, n, err); err != nil {
 		return err
 	}
@@ -258,7 +258,7 @@ func (s *Service) unlessLast(ctx context.Context, id int64, change func(q *queri
 // SetAdmin makes someone an administrator, or takes it back.
 func (s *Service) SetAdmin(ctx context.Context, id int64, admin bool) error {
 	set := func(q *queries.Queries) error {
-		n, err := q.SetAdmin(ctx, queries.SetAdminParams{Admin: admin, UpdatedAt: db.Timestamp(s.now()), ID: id})
+		n, err := q.SetAdmin(ctx, queries.SetAdminParams{Admin: admin, UpdatedAt: db.At(s.now()), ID: id})
 		return expectRow(ErrUserNotFound, n, err)
 	}
 	if admin {
@@ -286,7 +286,7 @@ func (s *Service) Unlock(ctx context.Context, id int64) error {
 }
 
 func (s *Service) setLocked(ctx context.Context, q *queries.Queries, id int64, locked bool) error {
-	n, err := q.SetLocked(ctx, queries.SetLockedParams{Locked: locked, UpdatedAt: db.Timestamp(s.now()), ID: id})
+	n, err := q.SetLocked(ctx, queries.SetLockedParams{Locked: locked, UpdatedAt: db.At(s.now()), ID: id})
 	return expectRow(ErrUserNotFound, n, err)
 }
 

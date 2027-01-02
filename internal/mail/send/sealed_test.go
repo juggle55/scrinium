@@ -154,7 +154,7 @@ func TestSealedLater(t *testing.T) {
 		t.Errorf("sent now, but from %v", got)
 	}
 	// Whatever goes wrong: it never goes out in another way than the user wanted.
-	_, err = e.db.Exec(`UPDATE outbox SET message = x'', next_attempt_at = '2020-01-01T00:00:00.000Z'`)
+	_, err = e.db.Exec(`UPDATE outbox SET message = x'', next_attempt_at = 1577836800000`)
 	e.must(err)
 	e.must(e.service.Start())
 	e.soon(func() bool { list := e.outbox(); return len(list) == 1 && list[0].State == Failed })

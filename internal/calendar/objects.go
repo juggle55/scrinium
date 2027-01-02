@@ -9,6 +9,7 @@ import (
 	"github.com/juggle55/scrinium/internal/calendar/ics"
 	"github.com/juggle55/scrinium/internal/calendar/queries"
 	"github.com/juggle55/scrinium/internal/davstore"
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 // Occurrence is one time an event takes place, as lists show it.
@@ -56,7 +57,7 @@ func (s *Store) Events(ctx context.Context, userID int64, from, to time.Time, lo
 	if err != nil {
 		return Period{}, err
 	}
-	objects, err := s.q.EventsBetween(ctx, queries.EventsBetweenParams{UserID: userID, Before: to.Unix(), From: from.Unix()})
+	objects, err := s.q.EventsBetween(ctx, queries.EventsBetweenParams{UserID: userID, Before: db.At(to), From: int64(db.At(from))})
 	if err != nil {
 		return Period{}, err
 	}

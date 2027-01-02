@@ -69,8 +69,8 @@ func TestSuggest(t *testing.T) {
 	for _, q := range []string{
 		dbtest.MailAccount(101, 1, "a") + dbtest.MailAccount(102, 1, "b") + dbtest.MailAccount(103, 2, "c"),
 		`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES
-			(101, 'shop@else.example', 'Boot Shop', 0, '2026-03-01'), (101, 'last@boot.example', 'Old Name', 1, '2026-01-01'), (102, 'last@boot.example', 'Old Name', 0, '2026-01-02'),
-			(101, 'ZOE@work.example', 'Z. from mail', 1, '2026-02-01'), (102, 'emile@old.example', 'Boot E.', 0, '2026-04-01'), (103, 'other@boot.example', 'Boot of Bob', 1, '2026-05-01')`,
+			(101, 'shop@else.example', 'Boot Shop', 0, 1772323200000), (101, 'last@boot.example', 'Old Name', 1, 1767225600000), (102, 'last@boot.example', 'Old Name', 0, 1767312000000),
+			(101, 'ZOE@work.example', 'Z. from mail', 1, 1769904000000), (102, 'emile@old.example', 'Boot E.', 0, 1775001600000), (103, 'other@boot.example', 'Boot of Bob', 1, 1777593600000)`,
 	} {
 		b.Exec(q)
 	}
@@ -121,7 +121,7 @@ func fillMany(tb testing.TB, database *sql.DB) {
 				addr = fmt.Sprintf("c%d@example.org", i/8)
 			}
 			if _, err := tx.Exec(`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (1, ?, ?, ?, ?)`,
-				addr, first[i%len(first)]+" "+last[i%len(last)], i%5 == 0, fmt.Sprintf("2026-01-01T%06d", i)); err != nil {
+				addr, first[i%len(first)]+" "+last[i%len(last)], i%5 == 0, i); err != nil {
 				return err
 			}
 		}

@@ -8,6 +8,8 @@ package queries
 import (
 	"context"
 	"database/sql"
+
+	"github.com/juggle55/scrinium/internal/db"
 )
 
 const addTemplate = `-- name: AddTemplate :one
@@ -21,7 +23,7 @@ type AddTemplateParams struct {
 	Subject string
 	Body    string
 	Rich    sql.NullString
-	Now     string
+	Now     db.Time
 	Max     int64
 }
 
@@ -50,7 +52,7 @@ type ChangeTemplateParams struct {
 	Subject   string
 	Body      string
 	Rich      sql.NullString
-	UpdatedAt string
+	UpdatedAt db.Time
 	ID        int64
 	UserID    int64
 }

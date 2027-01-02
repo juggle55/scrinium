@@ -47,23 +47,23 @@ func filled(t *testing.T) *sql.DB {
 var fixtures = []string{
 	`INSERT INTO accounts (id, user_id, name, color) VALUES (100 + :n, :user, 'a@x.test', ''); INSERT INTO logins (id, account_id, username) VALUES (100 + :n, 100 + :n, ''); INSERT INTO mail_settings (account_id, login_id, email, imap_host, smtp_host) VALUES (100 + :n, 100 + :n, 'a@x.test', '', '')`,
 	`INSERT INTO mailboxes (id, account_id, name) VALUES (200 + :n, 100 + :n, 'INBOX')`,
-	`INSERT INTO messages (id, mailbox_id, uid, received_at) VALUES (300 + :n, 200 + :n, 1, '')`,
+	`INSERT INTO messages (id, mailbox_id, uid, received_at) VALUES (300 + :n, 200 + :n, 1, 1767225600000)`,
 	`UPDATE senders SET id = 400 + :n WHERE account_id = 100 + :n`,
-	`INSERT INTO drafts (id, user_id, created_at, updated_at) VALUES (500 + :n, :user, '', '')`,
-	`INSERT INTO templates (id, user_id, name, subject, body, updated_at) VALUES (1500 + :n, :user, '', '', '', '')`,
+	`INSERT INTO drafts (id, user_id, created_at, updated_at) VALUES (500 + :n, :user, 1767225600000, 1767225600000)`,
+	`INSERT INTO templates (id, user_id, name, subject, body, updated_at) VALUES (1500 + :n, :user, '', '', '', 1767225600000)`,
 	`INSERT INTO uploads (id, draft_id, name, type, size, data) VALUES (600 + :n, 500 + :n, '', '', 0, '')`,
 	`INSERT INTO outbox (id, user_id, account_id, message_id, sender, recipients, subject, message, next_attempt_at, created_at)
-		VALUES (700 + :n, :user, 100 + :n, '', '', '[]', '', '', '', '')`,
+		VALUES (700 + :n, :user, 100 + :n, '', '', '[]', '', '', 1767225600000, 1767225600000)`,
 	`INSERT OR IGNORE INTO accounts (id, user_id, name, color) VALUES (7000 + :user, :user, 'Scrinium', ''); INSERT OR IGNORE INTO logins (id, account_id, username) VALUES (7000 + :user, 7000 + :user, ''); INSERT OR IGNORE INTO dav_settings (account_id, login_id, builtin) VALUES (7000 + :user, 7000 + :user, 1)`,
 	`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (800 + :n, :user, 7000 + :user, 'calendar', 'c' || :n, '', '', 0)`,
 	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (900 + :n, 800 + :n, '', '', '', '')`,
 	`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (1000 + :n, :user, 7000 + :user, 'addressbook', 'b' || :n, '', '', 0)`,
 	`INSERT INTO dav_objects (id, collection_id, path, etag, uid, data) VALUES (1100 + :n, 1000 + :n, '', '', '', '')`,
 	`INSERT INTO contacts (object_id, collection_id, name, first_name, last_name, nickname, organization, phones, has_photo) VALUES (1100 + :n, 1000 + :n, '', '', '', '', '', '[]', 0)`,
-	`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (1200 + :n, :n, :user, '', '', '')`,
-	`INSERT INTO push_devices (id, user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (1300 + :n, :user, 1200 + :n, :n, '', '', '', '', '')`,
+	`INSERT INTO sessions (id, token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (1200 + :n, :n, :user, 1767225600000, 1767225600000, 1767225600000)`,
+	`INSERT INTO push_devices (id, user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at) VALUES (1300 + :n, :user, 1200 + :n, :n, '', '', '', '', 1767225600000)`,
 	`INSERT INTO events (object_id, collection_id, first_at) VALUES (900 + :n, 800 + :n, 0)`,
-	`INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, rp_id, name, created_at) VALUES (1400 + :n, :user, :n, '', -7, '', '', '')`,
+	`INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, rp_id, name, created_at) VALUES (1400 + :n, :user, :n, '', -7, '', '', 1767225600000)`,
 }
 
 // deletions remove number 3.
@@ -266,7 +266,7 @@ func TestDatabaseFailure(t *testing.T) {
 func shareWithBob(t *testing.T, database *sql.DB, kind string, target int64, permission string) {
 	t.Helper()
 	column := map[string]string{"account": "account_id", "mailbox": "mailbox_id", "calendar": "collection_id", "addressbook": "collection_id"}[kind]
-	if _, err := database.Exec(`INSERT INTO shares (owner_id, grantee_id, kind, `+column+`, permission, created_at) VALUES (1, 2, ?, ?, ?, '')
+	if _, err := database.Exec(`INSERT INTO shares (owner_id, grantee_id, kind, `+column+`, permission, created_at) VALUES (1, 2, ?, ?, ?, 1767225600000)
 		ON CONFLICT DO UPDATE SET permission = excluded.permission`, kind, target, permission); err != nil {
 		t.Fatal(err)
 	}

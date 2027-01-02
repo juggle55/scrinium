@@ -465,7 +465,7 @@ func (d *Editor) createInvited(ctx context.Context, userID, calendarID int64, ui
 	} else if err != nil {
 		return err
 	}
-	return d.store.q.SetInvitationCalendar(s.Ctx, queries.SetInvitationCalendarParams{InvitationCalendar: sql.NullInt64{Int64: to.ID, Valid: true}, ID: userID})
+	return d.store.q.SetInvitationCalendar(s.Ctx, queries.SetInvitationCalendarParams{InvitationCalendar: sql.NullInt64{Int64: to.ID, Valid: true}, UserID: userID})
 }
 
 // replace stores another version of an event, or deletes it without a text.

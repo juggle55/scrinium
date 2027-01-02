@@ -114,7 +114,7 @@ func (s *Store) SetReadOnly(ctx context.Context, userID int64, kind *Kind, id in
 		if err != nil || !readOnly {
 			return err
 		}
-		return q.ForgetInvitationCalendar(ctx, queries.ForgetInvitationCalendarParams{ID: userID, InvitationCalendar: sql.NullInt64{Int64: id, Valid: true}})
+		return q.ForgetInvitationCalendar(ctx, queries.ForgetInvitationCalendarParams{UserID: userID, InvitationCalendar: sql.NullInt64{Int64: id, Valid: true}})
 	})
 }
 

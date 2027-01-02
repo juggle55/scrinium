@@ -59,6 +59,22 @@ func (q *Queries) AddUser(ctx context.Context, arg AddUserParams) (int64, error)
 	return id, err
 }
 
+const beginReminders = `-- name: BeginReminders :exec
+UPDATE reminder_state SET reminders_since = ?1
+WHERE reminder_state.user_id = ?2 AND NOT EXISTS (SELECT 1 FROM user_settings AS s WHERE s.user_id = reminder_state.user_id AND s.reminders)
+`
+
+type BeginRemindersParams struct {
+	Now    db.MaybeTime
+	UserID int64
+}
+
+// Before SetPreferences turns reminders on. What was due until now is not made up for.
+func (q *Queries) BeginReminders(ctx context.Context, arg BeginRemindersParams) error {
+	_, err := q.db.ExecContext(ctx, beginReminders, arg.Now, arg.UserID)
+	return err
+}
+
 const deleteUser = `-- name: DeleteUser :execrows
 DELETE FROM users WHERE id = ?
 `
@@ -125,7 +141,7 @@ func (q *Queries) PasswordIsStill(ctx context.Context, arg PasswordIsStillParams
 const preferences = `-- name: Preferences :one
 SELECT mark_seen_on_open, language, contact_order, notify_detail, formatting, conversations, reminders, unread_badge, undo_seconds,
     theme, color_mode, tasks_in_calendar, sync_folders_minutes, sync_dav_minutes, sync_feeds_minutes
-FROM users WHERE id = ?
+FROM user_settings WHERE user_id = ?
 `
 
 type PreferencesRow struct {
@@ -146,8 +162,8 @@ type PreferencesRow struct {
 	SyncFeedsMinutes   int
 }
 
-func (q *Queries) Preferences(ctx context.Context, id int64) (PreferencesRow, error) {
-	row := q.db.QueryRowContext(ctx, preferences, id)
+func (q *Queries) Preferences(ctx context.Context, userID int64) (PreferencesRow, error) {
+	row := q.db.QueryRowContext(ctx, preferences, userID)
 	var i PreferencesRow
 	err := row.Scan(
 		&i.MarkSeenOnOpen,
@@ -224,13 +240,11 @@ func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) (int64
 }
 
 const setPreferences = `-- name: SetPreferences :exec
-UPDATE users SET undo_seconds = ?1, mark_seen_on_open = ?2, language = ?3,
+UPDATE user_settings SET undo_seconds = ?1, mark_seen_on_open = ?2, language = ?3,
     contact_order = ?4, notify_detail = ?5, unread_badge = ?6,
     conversations = ?7, formatting = ?8, theme = ?9, color_mode = ?10, tasks_in_calendar = ?11,
-    sync_folders_minutes = ?12, sync_dav_minutes = ?13, sync_feeds_minutes = ?14,
-    -- What was due before is not made up for.
-    reminders_since = iif(?15 AND NOT reminders, CAST(?16 AS INTEGER), reminders_since), reminders = ?15
-WHERE id = ?17
+    sync_folders_minutes = ?12, sync_dav_minutes = ?13, sync_feeds_minutes = ?14, reminders = ?15
+WHERE user_id = ?16
 `
 
 type SetPreferencesParams struct {
@@ -249,8 +263,7 @@ type SetPreferencesParams struct {
 	SyncDavMinutes     int
 	SyncFeedsMinutes   int
 	Reminders          bool
-	Now                int64
-	ID                 int64
+	UserID             int64
 }
 
 func (q *Queries) SetPreferences(ctx context.Context, arg SetPreferencesParams) error {
@@ -270,8 +283,7 @@ func (q *Queries) SetPreferences(ctx context.Context, arg SetPreferencesParams) 
 		arg.SyncDavMinutes,
 		arg.SyncFeedsMinutes,
 		arg.Reminders,
-		arg.Now,
-		arg.ID,
+		arg.UserID,
 	)
 	return err
 }

@@ -24,7 +24,7 @@ flowchart LR
     users --> accounts & drafts & shares & templates & tags
     accounts --> logins & mail_settings & dav_settings & account_pictures
     accounts --> senders & later & awaited & draft_copies & outbox
-    drafts --> uploads
+    drafts --> uploads & draft_sync
     accounts --> mailboxes --> messages
     accounts --> conversation_ids & addresses
     accounts & users --> dav_collections --> dav_objects
@@ -38,7 +38,7 @@ flowchart LR
     classDef only fill:#fde68a,stroke:#b45309,color:#111
     classDef both fill:#e9d5ff,stroke:#7e22ce,color:#111
     class mailboxes,messages,conversation_ids,addresses,dav_objects,events,tasks,contacts,contact_groups,event_texts,contact_emails,contact_categories,contact_group_members cache
-    class users,sessions,push_devices,accounts,drafts,shares,templates,tags,logins,mail_settings,dav_settings,account_pictures,senders,later,awaited,draft_copies,outbox,uploads,subscriptions only
+    class users,sessions,push_devices,accounts,drafts,shares,templates,tags,logins,mail_settings,dav_settings,account_pictures,senders,later,awaited,draft_copies,draft_sync,outbox,uploads,subscriptions only
     class dav_collections both
 ```
 
@@ -54,7 +54,9 @@ Sizes are for 50,000 messages, 5,000 events and 700 contacts with small photos, 
 
 | Table | What for | Belongs to | How large, and what cleans it up |
 |-------|----------|------------|----------------------------------|
-| `users` | who can log in, and their settings | – | a row each |
+| `users` | who can log in: name, password, administrator, locked | – | a row each |
+| `user_settings` | what users choose for themselves | user | exactly one each, by a trigger |
+| `reminder_state` | how far the reminders are, and the time zone that the last device said | user | exactly one each, by a trigger |
 | `user_invitations` | the link to choose a password | user | at most one each. Does not come back from a backup |
 | `sessions` | logged-in browsers | user | expired ones every hour. Does not come back from a backup |
 | `browsers` | browsers that someone has used before | user | old ones every hour |
@@ -96,6 +98,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
 | `image_senders` | only copy | whose images are loaded without asking | user | has a limit |
 | `unsubscribed` | only copy | which newsletters someone has ended | user | a row each |
 | `drafts` | only copy | what is being written | user | those nobody typed into after a day, those with a newer version elsewhere after a week, once the user writes again |
+| `draft_sync` | only copy | how the copy of a draft on the mail server is doing: what was copied, what to tell the user, and whether another program has a newer version | draft | exactly one each, by a trigger |
 | `uploads` | only copy | attachments and images of drafts | draft | as large as the files |
 | `draft_copies` | only copy | where copies of drafts are on the servers | account | once they are deleted there. Outlives the draft |
 | `outbox` | only copy | what is on its way | user | once it is sent |
@@ -135,7 +138,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
 ## Rules
 
 - **What must never be is refused by the database,** not only by Go: `CHECK` for values from a list, `NOT NULL`, `UNIQUE`,
-  foreign keys. A list that Go and SQL both have is a `CHECK` with a name (`users_color_mode`), so that the error says
+  foreign keys. A list that Go and SQL both have is a `CHECK` with a name (`settings_color_mode`), so that the error says
   which. What changes without a migration stays free text: languages, themes.
 - **No value** is `NULL` where the row refers to something or where "nobody has looked yet" is not the same as "there is none"
   (`messages.snippet`, `contacts.birthday`, `senders.name`), and for every time that there is not. Everywhere else it is an empty text or 0.
@@ -143,6 +146,10 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
   and `TestEveryTimeHasOneForm` fails for a new column without them. Mail times have no fractions of a second, because lists are paged by the time as the browser has it. A day is no time and stays
   a text (`mail_settings.reply_from` and `reply_until`, `contacts.birthday`), and so do `schema_migrations.applied_at` and `backup_made_at` in `settings`, which are read before an update.
 - **Ids that a browser remembers** are never used again: `AUTOINCREMENT`, and `settings.last_user_id` for users.
+- **A table is divided where its parts are written by other code at other times,** and not because it is long. What is always read and written together stays together. So settings are not next to the
+  password, and the sync of drafts does not touch the table with the only copy of their text. `mail_settings` stays whole: it has nothing that exists nowhere else, and is read as one. So does `outbox`: the
+  message and its state have to fit together, or something would go out twice or never. With 20 MB, each change of the state writes the message again, which takes 45 ms and is rare.
+- **A part that always has to be there comes by a trigger** (`users_begin`, `drafts_begin`, and `senders_add` for the first address), so no query has to think of one that is missing.
 - **Something is in two places** only if a trigger, a generated column or one single function keeps them together, and it says so
   here:
   - `mail_settings.email` and the first of `senders`: triggers.
@@ -153,7 +160,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
     changes its collection: moving makes a new one.
   - `shares.owner_id` repeats the owner of the target: a trigger refuses any other.
 - **Foreign keys** have an index on their side, unless the table is small: `drafts.account_id`, `seen_here.user_id`,
-  `users.invitation_calendar` and `user_invitations.created_by` are only looked at when an account, a user or a calendar is deleted.
+  `user_settings.invitation_calendar` and `user_invitations.created_by` are only looked at when an account, a user or a calendar is deleted.
 - **No query reads a whole large table.** `TestNoQueryReadsALargeTable` asks SQLite for its plan of each, and lists the exceptions with the
   reason. Queries about a user's calendars and contacts start with `dav_collections` and go on with `CROSS JOIN`. Otherwise SQLite
   starts with the objects, and reads those of all users.
@@ -165,7 +172,8 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
   state, and the older version of Scrinium still starts with it.
 - **Foreign keys are off meanwhile,** and checked before the end. With them, `DROP TABLE` would delete all that refers to a table that is
   only being built anew. So nothing cascades in a migration: it deletes by itself what belongs to a row.
-- **A new `CHECK` needs no new table:** `ALTER TABLE … ADD CONSTRAINT … CHECK (…)`. It fails if a row does not fit.
+- **A new `CHECK` needs no new table:** `ALTER TABLE … ADD CONSTRAINT … CHECK (…)`. It fails if a row does not fit. `DROP CONSTRAINT` and `DROP COLUMN` do not need one either, so 0055 has divided tables without copying a text.
+- **Where the only copy of something moves, count it** before and after in the migration, and let a `CHECK` end the update if anything is missing, see 0055.
 - **What does not fit is repaired before, and counted:** the `UPDATE` is in the migration, and `internal/db/repairs.go` has a query for each,
   whose number goes to the log.
 - **A migration can go on in Go** (`steps` in `internal/db/secrets.go`), in the same transaction, for what SQL cannot do. Secrets are sealed
@@ -205,7 +213,7 @@ From task 59, with the reasons, so that nobody has to look again:
   tables to be built anew, for the same reason.
 - **Ids are `int64` in Go,** not a type for each kind. They all come through `internal/access`, which asks for the kind, and the route test calls
   every route with ids of someone else.
-- **`later.cached_id` and `drafts.superseded_by` refer to nothing by a foreign key,** because they have to outlive what they name. The same goes for the
+- **`later.cached_id` and `draft_sync.superseded_by` refer to nothing by a foreign key,** because they have to outlive what they name. The same goes for the
   target in `share_log`.
 - **`later.due_at`** is when a message comes back, and later when it came back. Nothing needs both.
 - **`push_devices.user_id`** is that of its session. Both are written by one function from the same login.

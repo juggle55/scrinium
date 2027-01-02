@@ -64,7 +64,7 @@ func (q *Queries) AddCopy(ctx context.Context, arg AddCopyParams) (int64, error)
 
 const addCopyElsewhere = `-- name: AddCopyElsewhere :exec
 INSERT INTO draft_copies (account_id, draft_id, message_id, digest, mailbox, uidvalidity, uid)
-SELECT account_id, id, message_id, copy_digest, ?1, ?2, ?3 FROM drafts WHERE drafts.id = ?4
+SELECT account_id, id, y.message_id, y.copy_digest, ?1, ?2, ?3 FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE drafts.id = ?4
 `
 
 type AddCopyElsewhereParams struct {
@@ -86,29 +86,25 @@ func (q *Queries) AddCopyElsewhere(ctx context.Context, arg AddCopyElsewherePara
 }
 
 const adoptDraft = `-- name: AdoptDraft :one
-INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, bcc_text, subject, body, rich, in_reply_to, refs, edited, created_at, updated_at,
-    message_id, version, copied, copy_digest, notice, encrypt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, ?, ?) RETURNING id
+INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, bcc_text, subject, body, rich, in_reply_to, refs, edited, created_at, updated_at, encrypt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?) RETURNING id
 `
 
 type AdoptDraftParams struct {
-	UserID     int64
-	AccountID  sql.NullInt64
-	SenderID   sql.NullInt64
-	ToText     string
-	CcText     string
-	BccText    string
-	Subject    string
-	Body       string
-	Rich       sql.NullString
-	InReplyTo  string
-	Refs       string
-	CreatedAt  db.Time
-	UpdatedAt  db.Time
-	MessageID  string
-	CopyDigest string
-	Notice     string
-	Encrypt    bool
+	UserID    int64
+	AccountID sql.NullInt64
+	SenderID  sql.NullInt64
+	ToText    string
+	CcText    string
+	BccText   string
+	Subject   string
+	Body      string
+	Rich      sql.NullString
+	InReplyTo string
+	Refs      string
+	CreatedAt db.Time
+	UpdatedAt db.Time
+	Encrypt   bool
 }
 
 func (q *Queries) AdoptDraft(ctx context.Context, arg AdoptDraftParams) (int64, error) {
@@ -126,9 +122,6 @@ func (q *Queries) AdoptDraft(ctx context.Context, arg AdoptDraftParams) (int64, 
 		arg.Refs,
 		arg.CreatedAt,
 		arg.UpdatedAt,
-		arg.MessageID,
-		arg.CopyDigest,
-		arg.Notice,
 		arg.Encrypt,
 	)
 	var id int64
@@ -136,33 +129,55 @@ func (q *Queries) AdoptDraft(ctx context.Context, arg AdoptDraftParams) (int64, 
 	return id, err
 }
 
+const adoptedFrom = `-- name: AdoptedFrom :exec
+UPDATE draft_sync SET message_id = ?, version = 1, copied = 1, copy_digest = ?, notice = ? WHERE draft_id = ?
+`
+
+type AdoptedFromParams struct {
+	MessageID  string
+	CopyDigest string
+	Notice     string
+	DraftID    int64
+}
+
+// What was adopted is its own copy, so there is nothing to upload. In the same transaction as AdoptDraft.
+func (q *Queries) AdoptedFrom(ctx context.Context, arg AdoptedFromParams) error {
+	_, err := q.db.ExecContext(ctx, adoptedFrom,
+		arg.MessageID,
+		arg.CopyDigest,
+		arg.Notice,
+		arg.DraftID,
+	)
+	return err
+}
+
 const clearNotice = `-- name: ClearNotice :exec
-UPDATE drafts SET notice = '' WHERE id = ? AND notice = ?
+UPDATE draft_sync SET notice = '' WHERE draft_id = ? AND notice = ?
 `
 
 type ClearNoticeParams struct {
-	ID     int64
-	Notice string
+	DraftID int64
+	Notice  string
 }
 
 // Unless there is another one by now.
 func (q *Queries) ClearNotice(ctx context.Context, arg ClearNoticeParams) error {
-	_, err := q.db.ExecContext(ctx, clearNotice, arg.ID, arg.Notice)
+	_, err := q.db.ExecContext(ctx, clearNotice, arg.DraftID, arg.Notice)
 	return err
 }
 
 const copied = `-- name: Copied :exec
-UPDATE drafts SET copied = ?, copy_digest = ?, notice = iif(notice IN ('notOnServer', 'copyRefused'), '', notice) WHERE id = ?
+UPDATE draft_sync SET copied = ?, copy_digest = ?, notice = iif(notice IN ('notOnServer', 'copyRefused'), '', notice) WHERE draft_id = ?
 `
 
 type CopiedParams struct {
 	Copied     int64
 	CopyDigest string
-	ID         int64
+	DraftID    int64
 }
 
 func (q *Queries) Copied(ctx context.Context, arg CopiedParams) error {
-	_, err := q.db.ExecContext(ctx, copied, arg.Copied, arg.CopyDigest, arg.ID)
+	_, err := q.db.ExecContext(ctx, copied, arg.Copied, arg.CopyDigest, arg.DraftID)
 	return err
 }
 
@@ -214,11 +229,11 @@ func (q *Queries) CopiesOfDraft(ctx context.Context, arg CopiesOfDraftParams) ([
 
 const copiesToDelete = `-- name: CopiesToDelete :many
 SELECT c.id, c.account_id, c.draft_id, c.message_id, c.digest, c.mailbox, c.uidvalidity, c.uid,
-    CAST(MAX(COALESCE(c.later, 0), iif(d.edited = 0, COALESCE(d.copy_at, 0), 0)) AS INTEGER) AS at, CAST(NOT s.save_drafts AS BOOLEAN) AS unwanted
+    CAST(MAX(COALESCE(c.later, 0), iif(d.edited = 0, COALESCE(y.copy_at, 0), 0)) AS INTEGER) AS at, CAST(NOT s.save_drafts AS BOOLEAN) AS unwanted
 FROM draft_copies AS c JOIN accounts AS a ON a.id = c.account_id JOIN mail_settings AS s ON s.account_id = a.id
-LEFT JOIN drafts AS d ON d.id = c.draft_id LEFT JOIN mail_settings AS n ON n.account_id = d.account_id
+LEFT JOIN drafts AS d ON d.id = c.draft_id LEFT JOIN draft_sync AS y ON y.draft_id = d.id LEFT JOIN mail_settings AS n ON n.account_id = d.account_id
 WHERE a.enabled AND NOT a.read_only AND (d.id IS NULL OR d.edited = 0
-    OR NOT s.save_drafts AND (NOT c.adopted OR d.version <> d.copied)
+    OR NOT s.save_drafts AND (NOT c.adopted OR y.version <> y.copied)
     OR n.account_id <> a.id AND NOT n.save_drafts
     OR c.uid <> 0 AND EXISTS (SELECT 1 FROM draft_copies AS x WHERE x.draft_id = d.id AND x.account_id = n.account_id AND x.uid <> 0
         AND (x.id > c.id OR n.account_id <> a.id)))
@@ -275,17 +290,17 @@ func (q *Queries) CopiesToDelete(ctx context.Context) ([]CopiesToDeleteRow, erro
 }
 
 const copyFailed = `-- name: CopyFailed :exec
-UPDATE drafts SET copied = ?, notice = ? WHERE id = ?
+UPDATE draft_sync SET copied = ?, notice = ? WHERE draft_id = ?
 `
 
 type CopyFailedParams struct {
-	Copied int64
-	Notice string
-	ID     int64
+	Copied  int64
+	Notice  string
+	DraftID int64
 }
 
 func (q *Queries) CopyFailed(ctx context.Context, arg CopyFailedParams) error {
-	_, err := q.db.ExecContext(ctx, copyFailed, arg.Copied, arg.Notice, arg.ID)
+	_, err := q.db.ExecContext(ctx, copyFailed, arg.Copied, arg.Notice, arg.DraftID)
 	return err
 }
 
@@ -334,7 +349,7 @@ func (q *Queries) DraftAt(ctx context.Context, arg DraftAtParams) (DraftAtRow, e
 }
 
 const draftSource = `-- name: DraftSource :one
-SELECT user_id, version, copied, message_id, copy_digest, in_reply_to, refs FROM drafts WHERE id = ? AND superseded_by = 0
+SELECT user_id, version, copied, message_id, copy_digest, in_reply_to, refs FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE drafts.id = ? AND superseded_by = 0
 `
 
 type DraftSourceRow struct {
@@ -363,15 +378,15 @@ func (q *Queries) DraftSource(ctx context.Context, id int64) (DraftSourceRow, er
 }
 
 const draftsToCompare = `-- name: DraftsToCompare :many
-SELECT drafts.id FROM drafts JOIN accounts AS a ON a.id = drafts.account_id JOIN mail_settings AS s ON s.account_id = a.id
-WHERE a.id = ?1 AND a.enabled AND NOT a.read_only AND s.save_drafts AND superseded_by = 0 AND message_id <> '' AND notice <> 'copyUnknown'
+SELECT drafts.id FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id JOIN accounts AS a ON a.id = drafts.account_id JOIN mail_settings AS s ON s.account_id = a.id
+WHERE a.id = ?1 AND a.enabled AND NOT a.read_only AND s.save_drafts AND superseded_by = 0 AND y.message_id <> '' AND notice <> 'copyUnknown'
     AND NOT EXISTS (SELECT 1 FROM outbox WHERE draft_id = drafts.id)
     AND NOT EXISTS (SELECT 1 FROM draft_copies AS c JOIN mailboxes AS b ON b.account_id = c.account_id AND b.name = c.mailbox AND b.uidvalidity = c.uidvalidity
         LEFT JOIN messages AS m ON m.mailbox_id = b.id AND m.uid = c.uid
         WHERE c.draft_id = drafts.id AND c.uid <> 0 AND iif(m.id IS NULL, COALESCE(b.uidnext, 0) <= c.uid, (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'))
     AND (EXISTS (SELECT 1 FROM draft_copies AS c WHERE c.draft_id = drafts.id AND c.uid <> 0)
         OR EXISTS (SELECT 1 FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id
-            WHERE m.message_id = drafts.message_id AND b.account_id = a.id AND b.role = 'drafts' AND (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'))
+            WHERE m.message_id = y.message_id AND b.account_id = a.id AND b.role = 'drafts' AND (' ' || m.flags || ' ') NOT LIKE '% \Deleted %'))
 `
 
 // Drafts of an account whose copy the cache does not have any more, or which exist in a
@@ -400,7 +415,7 @@ func (q *Queries) DraftsToCompare(ctx context.Context, accountID int64) ([]int64
 }
 
 const draftsToCopy = `-- name: DraftsToCopy :many
-SELECT drafts.id, a.id AS account_id, copy_at FROM drafts JOIN accounts AS a ON a.id = drafts.account_id JOIN mail_settings AS s ON s.account_id = a.id
+SELECT drafts.id, a.id AS account_id, copy_at FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id JOIN accounts AS a ON a.id = drafts.account_id JOIN mail_settings AS s ON s.account_id = a.id
 WHERE a.enabled AND NOT a.read_only AND s.save_drafts AND edited = 1 AND superseded_by = 0 AND version <> copied AND notice <> 'copyUnknown'
     AND NOT EXISTS (SELECT 1 FROM outbox WHERE draft_id = drafts.id)
 `
@@ -436,11 +451,11 @@ func (q *Queries) DraftsToCopy(ctx context.Context) ([]DraftsToCopyRow, error) {
 }
 
 const forgetCopied = `-- name: ForgetCopied :exec
-UPDATE drafts SET copied = -1 WHERE id = ?
+UPDATE draft_sync SET copied = -1 WHERE draft_id = ?
 `
 
-func (q *Queries) ForgetCopied(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, forgetCopied, id)
+func (q *Queries) ForgetCopied(ctx context.Context, draftID int64) error {
+	_, err := q.db.ExecContext(ctx, forgetCopied, draftID)
 	return err
 }
 
@@ -454,7 +469,7 @@ func (q *Queries) ForgetCopy(ctx context.Context, id int64) error {
 }
 
 const hasDraft = `-- name: HasDraft :one
-SELECT EXISTS (SELECT 1 FROM drafts WHERE message_id = ? AND account_id = ?)
+SELECT EXISTS (SELECT 1 FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE y.message_id = ? AND drafts.account_id = ?)
 `
 
 type HasDraftParams struct {
@@ -569,59 +584,59 @@ func (q *Queries) SenderAddresses(ctx context.Context, accountID int64) ([]Sende
 }
 
 const separate = `-- name: Separate :exec
-UPDATE drafts SET message_id = '', copied = -1, copy_digest = '', notice = ? WHERE id = ?
+UPDATE draft_sync SET message_id = '', copied = -1, copy_digest = '', notice = ? WHERE draft_id = ?
 `
 
 type SeparateParams struct {
-	Notice string
-	ID     int64
+	Notice  string
+	DraftID int64
 }
 
 // The draft gets a copy of its own again.
 func (q *Queries) Separate(ctx context.Context, arg SeparateParams) error {
-	_, err := q.db.ExecContext(ctx, separate, arg.Notice, arg.ID)
+	_, err := q.db.ExecContext(ctx, separate, arg.Notice, arg.DraftID)
 	return err
 }
 
 const setMessageID = `-- name: SetMessageID :exec
-UPDATE drafts SET message_id = ? WHERE id = ?
+UPDATE draft_sync SET message_id = ? WHERE draft_id = ?
 `
 
 type SetMessageIDParams struct {
 	MessageID string
-	ID        int64
+	DraftID   int64
 }
 
 func (q *Queries) SetMessageID(ctx context.Context, arg SetMessageIDParams) error {
-	_, err := q.db.ExecContext(ctx, setMessageID, arg.MessageID, arg.ID)
+	_, err := q.db.ExecContext(ctx, setMessageID, arg.MessageID, arg.DraftID)
 	return err
 }
 
 const setNotice = `-- name: SetNotice :exec
-UPDATE drafts SET notice = ? WHERE id = ?
+UPDATE draft_sync SET notice = ? WHERE draft_id = ?
 `
 
 type SetNoticeParams struct {
-	Notice string
-	ID     int64
+	Notice  string
+	DraftID int64
 }
 
 func (q *Queries) SetNotice(ctx context.Context, arg SetNoticeParams) error {
-	_, err := q.db.ExecContext(ctx, setNotice, arg.Notice, arg.ID)
+	_, err := q.db.ExecContext(ctx, setNotice, arg.Notice, arg.DraftID)
 	return err
 }
 
 const supersede = `-- name: Supersede :exec
-UPDATE drafts SET superseded_by = ?, superseded_at = ?, message_id = '', copied = -1, copy_digest = '', notice = '' WHERE id = ?
+UPDATE draft_sync SET superseded_by = ?, superseded_at = ?, message_id = '', copied = -1, copy_digest = '', notice = '' WHERE draft_id = ?
 `
 
 type SupersedeParams struct {
 	SupersededBy int64
 	SupersededAt db.MaybeTime
-	ID           int64
+	DraftID      int64
 }
 
 func (q *Queries) Supersede(ctx context.Context, arg SupersedeParams) error {
-	_, err := q.db.ExecContext(ctx, supersede, arg.SupersededBy, arg.SupersededAt, arg.ID)
+	_, err := q.db.ExecContext(ctx, supersede, arg.SupersededBy, arg.SupersededAt, arg.DraftID)
 	return err
 }

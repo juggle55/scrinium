@@ -38,7 +38,7 @@ func TestReadOnlyCalendarGetsNoRequests(t *testing.T) {
 		if _, err := b.answer(invitation, InvitationAnswer{Decision: Accept}); err != nil {
 			t.Fatal(err)
 		}
-		if b.Count(`SELECT COALESCE(invitation_calendar, 0) FROM users WHERE id = 1`) != int(b.calendar) {
+		if b.Count(`SELECT COALESCE(invitation_calendar, 0) FROM user_settings WHERE user_id = 1`) != int(b.calendar) {
 			t.Error("the calendar of the last answer is not remembered")
 		}
 		var next string // the second one of the series
@@ -104,7 +104,7 @@ func TestReadOnlyCalendarGetsNoRequests(t *testing.T) {
 		}
 
 		// It is not the one for invitations any more, and none that can be written.
-		if b.Count(`SELECT COUNT(*) FROM users WHERE id = 1 AND invitation_calendar IS NOT NULL`) != 0 {
+		if b.Count(`SELECT COUNT(*) FROM user_settings WHERE user_id = 1 AND invitation_calendar IS NOT NULL`) != 0 {
 			t.Error("still the calendar for invitations")
 		}
 		other := invitation

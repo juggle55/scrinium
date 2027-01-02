@@ -95,8 +95,8 @@ The draft in SQLite is the one that counts. `send/copies.go` keeps a copy in the
 unless `accounts.save_drafts` is off or the account is read-only, and compares both. `mailsync.DraftFolder` does the IMAP
 part, over a connection of its own. One job per account runs at a time.
 
-- **When:** a minute after the last change, or as soon as the editor is closed. `drafts.version`
-  goes up with every change, and `copied` is the version on the server. Drafts with nothing but
+- **When:** a minute after the last change, or as soon as the editor is closed. `version`
+  in `draft_sync` goes up with every change, and `copied` is the version on the server. That table has all about the copy, and `drafts` only what was written. Drafts with nothing but
   a signature are not copied.
 - **What:** the whole message with blind copies, `\Draft` and `\Seen`. The `Message-ID` stays the
   same for a draft; the message that is sent later gets another one. Recipients that are no
@@ -142,7 +142,7 @@ part, over a connection of its own. One job per account runs at a time.
 - **What will not go out** says so in the outbox and in the settings: the account is paused or
   [read-only](users.md#read-only-connections-m10), its login is refused, or the address was removed. A paused
   account only holds back what is scheduled.
-- **Taking back:** a message waits for `users.undo_seconds` (10 by default). The server counts, so
+- **Taking back:** a message waits for `user_settings.undo_seconds` (10 by default). The server counts, so
   closing the window changes nothing. Undo and sending take the same lock, so it either comes
   back or is sent. Answers to invitations and messages to participants do not wait.
 

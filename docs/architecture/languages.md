@@ -22,7 +22,7 @@ only depends on the browser. The log, the command line and the docs are in Engli
   and `GET /locales/<code>.json`, without a session, because the login page is
   translated. English is also in the bundle, as the fallback. Missing texts are
   shown in English.
-- The languages in the settings, and what `users.language` accepts, are the files
+- The languages in the settings, and what `user_settings.language` accepts, are the files
   with a `meta.name`. A file without one is no language of the interface, but
   its lists for recognising count. **Recognising uses the lists of all files,**
   whatever the user's language.

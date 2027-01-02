@@ -47,7 +47,7 @@ func TestNotificationSettings(t *testing.T) {
 		t.Fatalf("devices: %+v", n.Devices)
 	}
 	var contact, zone string
-	if err := s.db.QueryRow(`SELECT contact, time_zone FROM push_devices JOIN users ON users.id = user_id`).Scan(&contact, &zone); err != nil || contact != "https://example.com" || zone != "Europe/Berlin" {
+	if err := s.db.QueryRow(`SELECT contact, time_zone FROM push_devices JOIN reminder_state USING (user_id)`).Scan(&contact, &zone); err != nil || contact != "https://example.com" || zone != "Europe/Berlin" {
 		t.Errorf("contact %q, zone %q, %v", contact, zone, err)
 	}
 	// It is in the local network, so nothing is sent there.

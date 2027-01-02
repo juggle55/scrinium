@@ -15,9 +15,9 @@ import (
 const calendars = `-- name: Calendars :many
 SELECT id, COALESCE(account_id, 0) AS account_id, name, color, writable, read_only, hidden, subscribed, COALESCE(s.host, '') AS host, s.last_success,
     COALESCE(s.error_text, '') AS error_text, COALESCE(s.left_out, 0) AS left_out, CAST(COALESCE(s.remind, 0) AS BOOLEAN) AS remind,
-    EXISTS (SELECT 1 FROM users AS u WHERE u.id = collections.user_id AND u.invitation_calendar = collections.id) AS invitations,
+    EXISTS (SELECT 1 FROM user_settings AS u WHERE u.user_id = collections.user_id AND u.invitation_calendar = collections.id) AS invitations,
     (SELECT COUNT(*) FROM dav_objects AS o WHERE o.collection_id = collections.id AND o.unreadable) AS unreadable
-FROM collections LEFT JOIN subscriptions AS s ON s.collection_id = collections.id WHERE user_id = ? AND kind = 'calendar' AND events ORDER BY name COLLATE NOCASE, id
+FROM collections LEFT JOIN subscriptions AS s ON s.collection_id = collections.id WHERE user_id = CAST(?1 AS INTEGER) AND kind = 'calendar' AND events ORDER BY name COLLATE NOCASE, id
 `
 
 type CalendarsRow struct {
@@ -78,8 +78,8 @@ func (q *Queries) Calendars(ctx context.Context, userID int64) ([]CalendarsRow, 
 }
 
 const invitationCalendar = `-- name: InvitationCalendar :one
-SELECT CAST(COALESCE((SELECT c.id FROM collections AS c JOIN users AS u ON u.invitation_calendar = c.id
-        WHERE u.id = ?1 AND c.user_id = ?1 AND c.writable AND c.events),
+SELECT CAST(COALESCE((SELECT c.id FROM collections AS c JOIN user_settings AS u ON u.invitation_calendar = c.id
+        WHERE u.user_id = ?1 AND c.user_id = ?1 AND c.writable AND c.events),
     (SELECT f.id FROM collections AS f WHERE f.user_id = ?1 AND f.kind = 'calendar' AND f.writable AND f.events
         ORDER BY f.hidden, f.name COLLATE NOCASE, f.id LIMIT 1), 0) AS INTEGER) AS id
 `
@@ -141,16 +141,16 @@ func (q *Queries) OwnAddresses(ctx context.Context, arg OwnAddressesParams) ([]O
 }
 
 const setInvitationCalendar = `-- name: SetInvitationCalendar :exec
-UPDATE users SET invitation_calendar = ? WHERE id = ?
+UPDATE user_settings SET invitation_calendar = ? WHERE user_id = ?
 `
 
 type SetInvitationCalendarParams struct {
 	InvitationCalendar sql.NullInt64
-	ID                 int64
+	UserID             int64
 }
 
 func (q *Queries) SetInvitationCalendar(ctx context.Context, arg SetInvitationCalendarParams) error {
-	_, err := q.db.ExecContext(ctx, setInvitationCalendar, arg.InvitationCalendar, arg.ID)
+	_, err := q.db.ExecContext(ctx, setInvitationCalendar, arg.InvitationCalendar, arg.UserID)
 	return err
 }
 

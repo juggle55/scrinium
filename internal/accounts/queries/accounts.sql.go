@@ -330,7 +330,7 @@ func (q *Queries) ForgetConversationIDs(ctx context.Context, accountID int64) er
 }
 
 const forgetCopied = `-- name: ForgetCopied :exec
-UPDATE drafts SET copied = -1, message_id = '' WHERE account_id = ?
+UPDATE draft_sync SET copied = -1, message_id = '' WHERE draft_id IN (SELECT d.id FROM drafts AS d WHERE d.account_id = ?)
 `
 
 func (q *Queries) ForgetCopied(ctx context.Context, accountID sql.NullInt64) error {
@@ -723,7 +723,7 @@ func (q *Queries) ReplaceSecret(ctx context.Context, arg ReplaceSecretParams) (i
 const roundsOf = `-- name: RoundsOf :one
 SELECT CAST(iif(a.sync_folders_minutes = 0, u.sync_folders_minutes, a.sync_folders_minutes) AS INTEGER) AS folders,
     CAST(iif(a.sync_dav_minutes = 0, u.sync_dav_minutes, a.sync_dav_minutes) AS INTEGER) AS dav
-FROM accounts AS a JOIN users AS u ON u.id = a.user_id WHERE a.id = ?
+FROM accounts AS a JOIN user_settings AS u ON u.user_id = a.user_id WHERE a.id = ?
 `
 
 type RoundsOfRow struct {

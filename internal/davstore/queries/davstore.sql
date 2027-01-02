@@ -44,7 +44,7 @@ UPDATE dav_collections SET hidden = ? WHERE id = ? AND user_id = ? AND kind = ?;
 UPDATE dav_collections SET user_read_only = ? WHERE id = ? AND user_id = ? AND kind = ?;
 
 -- name: ForgetInvitationCalendar :exec
-UPDATE users SET invitation_calendar = NULL WHERE id = ? AND invitation_calendar = ?;
+UPDATE user_settings SET invitation_calendar = NULL WHERE user_id = ? AND invitation_calendar = ?;
 
 -- name: SetTokens :exec
 UPDATE dav_collections SET sync_token = ?, seen_token = ? WHERE id = ?;

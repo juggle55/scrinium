@@ -404,9 +404,9 @@ func (s *Service) forgetCopies(ctx context.Context, draftID int64, ids []int64, 
 			}
 		}
 		if lost {
-			return q.SetNotice(ctx, queries.SetNoticeParams{Notice: string(NotOnServer), ID: draftID})
+			return q.SetNotice(ctx, queries.SetNoticeParams{Notice: string(NotOnServer), DraftID: draftID})
 		} else if here {
-			return q.ClearNotice(ctx, queries.ClearNoticeParams{ID: draftID, Notice: string(NotOnServer)})
+			return q.ClearNotice(ctx, queries.ClearNoticeParams{DraftID: draftID, Notice: string(NotOnServer)})
 		}
 		return nil
 	})
@@ -448,7 +448,7 @@ func (s *Service) storeCopy(ctx context.Context, folder *mailsync.DraftFolder, d
 		if d.Notice != CopyRefused {
 			defer s.draftsChanged(d.userID)
 		}
-		return s.q.CopyFailed(ctx, queries.CopyFailedParams{Copied: d.version, Notice: string(CopyRefused), ID: d.ID})
+		return s.q.CopyFailed(ctx, queries.CopyFailedParams{Copied: d.version, Notice: string(CopyRefused), DraftID: d.ID})
 	} else if err != nil {
 		return err
 	}
@@ -489,7 +489,7 @@ func (s *Service) storeSealed(ctx context.Context, folder *mailsync.DraftFolder,
 			if d.messageID, err = mime.NewMessageID(from.address); err != nil {
 				return err
 			}
-			if err := q.SetMessageID(ctx, queries.SetMessageIDParams{MessageID: d.messageID, ID: d.ID}); err != nil {
+			if err := q.SetMessageID(ctx, queries.SetMessageIDParams{MessageID: d.messageID, DraftID: d.ID}); err != nil {
 				return err
 			}
 		}
@@ -534,12 +534,12 @@ func (s *Service) storeSealed(ctx context.Context, folder *mailsync.DraftFolder,
 			if err := q.ForgetCopy(store, copyID); err != nil {
 				return err
 			}
-			return q.CopyFailed(store, queries.CopyFailedParams{Copied: d.version, Notice: string(notice), ID: d.ID})
+			return q.CopyFailed(store, queries.CopyFailedParams{Copied: d.version, Notice: string(notice), DraftID: d.ID})
 		}
 		if err := q.PlaceCopy(store, queries.PlaceCopyParams{Mailbox: place.Mailbox, UIDValidity: place.UIDValidity, UID: place.UID, ID: copyID}); err != nil {
 			return err
 		}
-		return q.Copied(store, queries.CopiedParams{Copied: d.version, CopyDigest: digest(raw), ID: d.ID})
+		return q.Copied(store, queries.CopiedParams{Copied: d.version, CopyDigest: digest(raw), DraftID: d.ID})
 	})
 	if notice != d.Notice {
 		s.draftsChanged(d.userID)
@@ -669,9 +669,9 @@ func (s *Service) takeOver(ctx context.Context, d source, versions []foreign) er
 			newest = n
 		}
 		if notice == ChangedElsewhere {
-			return q.Supersede(ctx, queries.SupersedeParams{SupersededBy: newest, SupersededAt: db.At(time.Now()).Some(), ID: d.ID})
+			return q.Supersede(ctx, queries.SupersedeParams{SupersededBy: newest, SupersededAt: db.At(time.Now()).Some(), DraftID: d.ID})
 		}
-		return q.Separate(ctx, queries.SeparateParams{Notice: string(notice), ID: d.ID})
+		return q.Separate(ctx, queries.SeparateParams{Notice: string(notice), DraftID: d.ID})
 	})
 }
 
@@ -709,8 +709,11 @@ func (s *Service) adopt(ctx context.Context, q *queries.Queries, userID, account
 		UserID: userID, AccountID: known(accountID), SenderID: orNull(senderID),
 		ToText: u.Typed.To, CcText: u.Typed.Cc, BccText: u.Typed.Bcc, Subject: u.Subject, Body: text, Rich: formatted,
 		InReplyTo: u.InReplyTo, Refs: strings.Join(u.References, " "), CreatedAt: db.At(time.Now()), UpdatedAt: db.At(at),
-		MessageID: messageID, CopyDigest: v.digest, Notice: string(notice), Encrypt: v.secret,
+		Encrypt: v.secret,
 	}); err != nil {
+		return 0, err
+	}
+	if err := q.AdoptedFrom(ctx, queries.AdoptedFromParams{MessageID: messageID, CopyDigest: v.digest, Notice: string(notice), DraftID: id}); err != nil {
 		return 0, err
 	}
 	for _, a := range u.Attachments {

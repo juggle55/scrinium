@@ -302,7 +302,7 @@ func TestHowMuchIsSaid(t *testing.T) {
 		{"none", "", "Scrinium|New message", "Scrinium|2 new messages"},
 	} {
 		e := newEnv(t)
-		e.exec(`UPDATE users SET notify_detail = ?, language = ?`, tt.detail, tt.language)
+		e.exec(`UPDATE user_settings SET notify_detail = ?, language = ?`, tt.detail, tt.language)
 		ids := e.deliver("Ada: Hi")
 		first := fmt.Sprintf("%s|/m/%d", tt.one, ids[0])
 		e.eventually(first)
@@ -333,7 +333,7 @@ func TestButtons(t *testing.T) {
 		t.Errorf("without an archive folder: %s", got)
 	}
 	e.exec(`INSERT INTO mailboxes (id, account_id, name, role) VALUES (9, 5, 'Archive', 'archive')`)
-	e.exec(`UPDATE users SET language = 'de'`)
+	e.exec(`UPDATE user_settings SET language = 'de'`)
 	second := e.deliver("Ada: Two")[0]
 	want += fmt.Sprintf("\nAda|Two|/m/%d", second)
 	e.eventually(want)
@@ -689,7 +689,7 @@ func TestLater(t *testing.T) {
 		e := newEnv(t)
 		ids := e.deliver("Ada: Hi", "Bob: Ho")
 		e.exec(`UPDATE messages SET seen = 1`) // so that they are not new
-		e.exec(`UPDATE users SET notify_detail = ?, language = ?`, tt.detail, tt.language)
+		e.exec(`UPDATE user_settings SET notify_detail = ?, language = ?`, tt.detail, tt.language)
 		one := fmt.Sprintf("|/mailbox/%d/m/%d", e.inbox, ids[0])
 		e.service.Returned(1, 5, ids[:1])
 		e.eventually(tt.back + one)

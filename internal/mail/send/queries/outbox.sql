@@ -2,7 +2,7 @@
 UPDATE outbox SET state = 'unclear', error_text = ? WHERE state = 'sending';
 
 -- name: KeepThisVersion :exec
-UPDATE drafts SET superseded_by = 0 WHERE id = ?;
+UPDATE draft_sync SET superseded_by = 0 WHERE draft_id = ?;
 
 -- name: SendFrom :exec
 UPDATE outbox SET next_attempt_at = ? WHERE id = ?;

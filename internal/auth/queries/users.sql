@@ -51,13 +51,16 @@ SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?);
 -- name: Preferences :one
 SELECT mark_seen_on_open, language, contact_order, notify_detail, formatting, conversations, reminders, unread_badge, undo_seconds,
     theme, color_mode, tasks_in_calendar, sync_folders_minutes, sync_dav_minutes, sync_feeds_minutes
-FROM users WHERE id = ?;
+FROM user_settings WHERE user_id = ?;
+
+-- name: BeginReminders :exec
+-- Before SetPreferences turns reminders on. What was due until now is not made up for.
+UPDATE reminder_state SET reminders_since = @now
+WHERE reminder_state.user_id = @user_id AND NOT EXISTS (SELECT 1 FROM user_settings AS s WHERE s.user_id = reminder_state.user_id AND s.reminders);
 
 -- name: SetPreferences :exec
-UPDATE users SET undo_seconds = @undo_seconds, mark_seen_on_open = @mark_seen_on_open, language = @language,
+UPDATE user_settings SET undo_seconds = @undo_seconds, mark_seen_on_open = @mark_seen_on_open, language = @language,
     contact_order = @contact_order, notify_detail = @notify_detail, unread_badge = @unread_badge,
     conversations = @conversations, formatting = @formatting, theme = @theme, color_mode = @color_mode, tasks_in_calendar = @tasks_in_calendar,
-    sync_folders_minutes = @sync_folders_minutes, sync_dav_minutes = @sync_dav_minutes, sync_feeds_minutes = @sync_feeds_minutes,
-    -- What was due before is not made up for.
-    reminders_since = iif(@reminders AND NOT reminders, CAST(@now AS INTEGER), reminders_since), reminders = @reminders
-WHERE id = @id;
+    sync_folders_minutes = @sync_folders_minutes, sync_dav_minutes = @sync_dav_minutes, sync_feeds_minutes = @sync_feeds_minutes, reminders = @reminders
+WHERE user_id = @user_id;

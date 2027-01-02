@@ -50,7 +50,7 @@ func (s *Store) Birthdays(ctx context.Context, userID int64) (BirthdaySettings, 
 
 // SetBirthdays stores them.
 func (s *Store) SetBirthdays(ctx context.Context, userID int64, b BirthdaySettings) error {
-	return s.q.SetBirthdays(ctx, queries.SetBirthdaysParams{Birthdays: b.Shown, BirthdaysHidden: b.Hidden, BirthdaysRemind: string(b.Remind), ID: userID})
+	return s.q.SetBirthdays(ctx, queries.SetBirthdaysParams{Birthdays: b.Shown, BirthdaysHidden: b.Hidden, BirthdaysRemind: string(b.Remind), UserID: userID})
 }
 
 // birthdays returns those that are on a day between from and to, for someone in loc.

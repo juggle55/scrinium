@@ -1,8 +1,8 @@
 -- name: BirthdaySettings :one
-SELECT birthdays AS shown, birthdays_hidden AS hidden, birthdays_remind AS remind FROM users WHERE id = ?;
+SELECT birthdays AS shown, birthdays_hidden AS hidden, birthdays_remind AS remind FROM user_settings WHERE user_id = ?;
 
 -- name: SetBirthdays :exec
-UPDATE users SET birthdays = ?, birthdays_hidden = ?, birthdays_remind = ? WHERE id = ?;
+UPDATE user_settings SET birthdays = ?, birthdays_hidden = ?, birthdays_remind = ? WHERE user_id = ?;
 
 -- name: Birthdays :many
 -- Of the address books that the user has not hidden, also those that others share. It must not

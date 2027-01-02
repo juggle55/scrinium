@@ -1,0 +1,9 @@
+// For the demo at Cloudflare, see docs/demo.md. Nothing else uses this.
+{
+  "name": "scrinium-demo",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "dist-demo",
+    "not_found_handling": "single-page-application"
+  }
+}

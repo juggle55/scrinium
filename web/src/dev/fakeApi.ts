@@ -177,6 +177,9 @@ export type Options = {
   subscribed?: "works" | "fails";
   /** The administrator lets nobody look more often. */
   minSyncMinutes?: number;
+  /** What the page about Scrinium says. */
+  version?: string;
+  schemaVersion?: number;
   /** How often Robin wants Scrinium to look. */
   pace?: Partial<Preferences>;
   /** How many messages one request removes from a folder. */
@@ -195,7 +198,7 @@ const builtin = "http://radicale:5232/";
 const keptElsewhere: ServerText = [{ code: "calendarOtherServer", values: { host: "p12.data.example.net" }, text: "This server keeps your data on p12.data.example.net. Allow Scrinium to send your login there, too." }];
 const elsewhere = (dav: DAVSettings) => dav.address.includes("example.net") && !dav.alsoTo?.length;
 
-export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], tags: givenTags = [], keywords = {}, noKeywords = [], html: givenHtml, nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, keys, otherKeys = [], protections = {}, offers = {}, twoSteps = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, endedShares = [], shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyMessages = 0, manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, pace = {} }: Options = {}) {
+export function fakeApi({ language = "de", theme = "", dark = false, accounts: count = 3, paused = [], readOnly = [], stopped = [], withoutPassword = [], tags: givenTags = [], keywords = {}, noKeywords = [], html: givenHtml, nameless = [], google = [], secretKey = true, signedIn, microsoft, imageSenders = [], confirmFirst = false, keys, otherKeys = [], protections = {}, offers = {}, twoSteps = false, copiedPasskey = false, noPasskeys = false, tooManyAttempts = false, admins = ["robin", "tom"], users: others = { anna: "", grandpa: "locked", lucy: "invited", tom: "" }, publicUrl = true, backups = "made", received = [{ ...unchosen, id: 1, kind: "calendar", owner: "anna", name: "Choir", permission: "read", color: palette[3], hasInbox: false }], sharedMail = false, icons = [], sharedIcon, sharedCalendars = false, shares: given = {}, endedShares = [], shareLog = [], loggedOut: out = false, setupCode = "", failing = [], remoteImages = false, long = false, conversations = true, formatting = false, notified = false, login = true, events: some, hiddenCalendars = [], calendarStopped = false, ownServer, allInOne = false, builtinServer, onlyCalendarsToRead = false, readOnlyBooks = [2], manyMessages = 0, manyContacts = 0, groups: givenGroups = [], duplicates: givenDuplicates = [], merging = {}, photos = [], partSize = 500, othersDeleted = false, newsletters = {}, listRefuses = false, senderCheck = "real", templates = [], birthdays = {}, subscribed, tasks: withTasks = false, manyTasks = 0, later: withLater = false, sieve = {}, rulesStay = false, lists = {}, minSyncMinutes = 1, version = "v0.11.0", schemaVersion = 29, pace = {} }: Options = {}) {
   const word = long ? more.word : "";
   const accounts: Account[] = sample.accounts.slice(0, count).map((a, i) => ({
     id: i + 1, name: long && i === 0 ? `${a.name} ${word}` : a.name, color: palette[a.color], icon: icons[i] ?? "", enabled: !paused.includes(i + 1), readOnly: readOnly.includes(i + 1), ...asForAll, dav: null,
@@ -695,7 +698,7 @@ export function fakeApi({ language = "de", theme = "", dark = false, accounts: c
       case "GET /shared": return received;
       case "PATCH /shared/#": Object.assign(received.find((r) => r.id === id)!, body); publish("shares.changed", {}); return null;
       case "PATCH /preferences": return Object.assign(settings, body);
-      case "GET /status": return { version: "v0.11.0", schemaVersion: 29, accounts: accounts.length, hasSecretKey: secretKey, calendarServer: builtinServer === "none" ? "" : builtin, maxUploadBytes: 25_000_000, minSyncMinutes } satisfies Status;
+      case "GET /status": return { version, schemaVersion, accounts: accounts.length, hasSecretKey: secretKey, calendarServer: builtinServer === "none" ? "" : builtin, maxUploadBytes: 25_000_000, minSyncMinutes } satisfies Status;
       case "GET /accounts": return accounts;
       case "POST /accounts": {
         const { password: _, davPassword: _own, newPicture, ...fields } = body as NewAccount;

@@ -30,6 +30,12 @@
   "thatFailed": "Das hat nicht geklappt: {reason}",
   "removalFailed": "Fehlgeschlagen: {reason}",
   "passwordUnreadable": "Das gespeicherte Passwort lässt sich mit dem aktuellen Schlüssel nicht lesen.",
+  "demo": {
+    "title": "Das ist eine Demo von Scrinium",
+    "text": "Alle Personen, Nachrichten und Termine sind erfunden. Probier aus, was du willst: Nichts wird gesendet, und nach dem Neuladen ist alles wie vorher. Gib bitte keine echten Passwörter ein.",
+    "start": "Umsehen",
+    "install": "Selbst installieren"
+  },
   "front": {
     "line": "Mail, Kalender und Kontakte an einem Ort",
     "about": "Deine Konten bei verschiedenen Anbietern, zusammen in einer App, auf einem eigenen Server.",

@@ -30,6 +30,12 @@
   "thatFailed": "That did not work: {reason}",
   "removalFailed": "Failed: {reason}",
   "passwordUnreadable": "The stored password can't be read with the current key.",
+  "demo": {
+    "title": "This is a demo of Scrinium",
+    "text": "All people, messages and events are made up. Try whatever you like: nothing is sent, and after a reload everything is as before. Please enter no real passwords.",
+    "start": "Look around",
+    "install": "Install it yourself"
+  },
   "front": {
     "line": "Mail, calendar and contacts in one place",
     "about": "Your accounts with different providers, together in one app, on a server of your own.",

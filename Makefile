@@ -22,7 +22,7 @@ PLAYWRIGHT := playwright-core@1.66.1
 BROWSERS   := web/node_modules/.browsers
 
 .DEFAULT_GOAL := help
-.PHONY: help deps web build run dev-api dev-web types sqlc locales test browsers test-browsers test-safari container services-up services-down rustical-user seed app-up app-down compose-test licenses audit pictures clean
+.PHONY: help deps web build run dev-api dev-web types sqlc locales test browsers test-browsers test-safari container services-up services-down rustical-user seed app-up app-down compose-test licenses audit demo pictures clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -114,6 +114,9 @@ app-down: ## Stop the image that app-up has started, but not the test servers
 
 compose-test: container ## Try deploy/compose.yaml from nothing to the first mail, with the built image
 	sh dev/compose-test.sh $(IMAGE)
+
+demo: ## Build the demo without a server into web/dist-demo, see docs/demo.md
+	cd web && npm run build:demo
 
 pictures: ## Take the pictures of the README again, and write its icons (needs Chrome)
 	cd web && node scripts/pictures.mjs

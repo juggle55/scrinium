@@ -574,6 +574,7 @@ var everything = []string{
 	`INSERT INTO addresses (account_id, addr, name, written, last_at) VALUES (?1, 'friend@example.test', '', 0, 1767225600000)`,
 	`INSERT INTO mailboxes (id, account_id, name, role) VALUES (?1, ?1, 'INBOX', 'inbox')`,
 	`INSERT INTO messages (mailbox_id, uid, subject, received_at, conversation) VALUES (?1, 1, 'Subject', 1767225600000, 1)`,
+	`INSERT INTO message_search (rowid, subject, sender, recipients, snippet) SELECT id, subject, '', '', '' FROM messages WHERE mailbox_id = ?1`,
 	`INSERT INTO later (account_id, cached_id, message_id, home_id, since, due_at) VALUES (?1, ?1, 'id', ?1, 1767225600000, 1767225600000)`,
 	`INSERT INTO awaited (account_id, message_id, due_at) VALUES (?1, 'id', 1767225600000)`,
 	`INSERT INTO seen_here (user_id, message_id) SELECT ?1, id FROM messages WHERE mailbox_id = ?1`,

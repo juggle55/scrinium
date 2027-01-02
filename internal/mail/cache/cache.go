@@ -432,6 +432,9 @@ func (s *Store) Move(ctx context.Context, messages []Location, to Target, uidVal
 				return err
 			}
 		}
+		if err := q.IndexAgain(ctx, jsonList(ids)); err != nil {
+			return err
+		}
 		if to.Role != Later && returned.IsZero() {
 			if err := q.ForgetLater(ctx, jsonList(ids)); err != nil {
 				return err
@@ -507,7 +510,14 @@ func (s *Store) UnmarkFolderHere(ctx context.Context, userID, mailboxID int64, v
 
 // SetSnippet stores the start of a message's text.
 func (s *Store) SetSnippet(ctx context.Context, l Location, snippet string) error {
-	return s.q.SetSnippet(ctx, queries.SetSnippetParams{Snippet: text(snippet), MailboxID: l.MailboxID, UID: l.UID})
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		changed, err := q.SetSnippet(ctx, queries.SetSnippetParams{Snippet: text(snippet), MailboxID: l.MailboxID, UID: l.UID})
+		if err != nil || len(changed) == 0 {
+			return err
+		}
+		return q.IndexAgain(ctx, jsonList(changed))
+	})
 }
 
 // Newest returns the UIDs of the newest messages in the folder with a role, and

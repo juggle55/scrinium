@@ -36,8 +36,8 @@ imitation: a fifth of one processor, and a disk that writes 10 MB a second and t
 | deleting a user with 40,000 messages | all of 1,700 | 4 / 8 | all of 23,800 | 25 / 190 |
 
 - **It is worth it on a small server,** where the first sync and a large attachment hold up everyone for seconds. On a fast one, nobody would notice but while something is deleted.
-- **The search index writes 14 times as much as everything else.** The trigger adds each message by itself, and 20,000 messages write 728 MB, of which 49 MB are not for the index. Filled once for each batch, it is 110 MB in all, the sync takes 1.2
-  instead of 2.0 seconds, and the index is the same. That is a small change, and it also helps those who write: readers do not make it shorter that marking something as read waits for a batch.
+- **The search index wrote 14 times as much as everything else.** Triggers told it of each message by itself: 728 MB for 20,000 messages, of which 49 MB are not for the index. It is filled once for each batch since migration 0056, which makes it
+  109 MB, and the sync takes 1.2 instead of 2.0 seconds. That also helps those who write. What is left of this task are the readers.
 - **A backup hurts nobody,** because it has a connection of its own already.
 - **Who writes still waits for who writes,** above all while something is deleted. Only smaller steps help there.
 

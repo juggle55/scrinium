@@ -6,10 +6,13 @@
   so that parts of words match, which matters for German compounds. It takes
   about 50 MB for 100,000 messages (22 MB with whole words) and holds no copy of
   the texts.
-- **Triggers** on `messages` keep the index current, so no code can forget it.
-  `INSERT OR REPLACE` only tells them which rows it removed with
+- **What is new gets there once for each batch:** `Store.Save`, `Store.Move`, `Store.AddPreviews` and `Store.SetSnippet` tell
+  the index at the end of their transaction (`IndexAfter`, `IndexAgain`). Until 0056, triggers did it for each message.
+  With a large index, SQLite then puts its parts together all the time: a first sync of 20,000 messages
+  wrote 728 MB, and writes 109 MB now. `TestWhoTellsTheIndex` finds code that forgets it.
+- **What is deleted** leaves it by a trigger. `INSERT OR REPLACE` only tells it which rows it removed with
   `recursive_triggers`, which is on for every connection. Flags are not part of
-  the index and changing them does not touch it. The index adds about 1.1
+  the index and changing them does not touch it. The index adds about 0.4
   seconds to storing 20,000 messages.
 - **One query:** collect the ids the index finds, then walk through the messages
   by date until the page is full. Asking the index about each message instead

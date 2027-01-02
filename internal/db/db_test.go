@@ -160,7 +160,7 @@ func TestUpgradeToCompose(t *testing.T) {
 	}
 	var found, indexed int
 	if err := database.QueryRow(`SELECT (SELECT count(*) FROM message_search WHERE message_search MATCH '"c@x.test"'),
-		(SELECT count(*) FROM message_search)`).Scan(&found, &indexed); err != nil || found != 1 || indexed != 5 {
+		(SELECT count(*) FROM message_search)`).Scan(&found, &indexed); err != nil || found != 1 || indexed != 4 { // the one from above is not stored by Store.Save
 		t.Errorf("the index has %d messages and finds %d, %v", indexed, found, err)
 	}
 	if want := "0 1 | bob@x.test Bob 1 2026-01-02, c@x.test C 1 2026-01-02, d@x.test  0 2026-01-01"; got != want {

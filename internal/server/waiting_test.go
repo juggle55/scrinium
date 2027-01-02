@@ -165,25 +165,6 @@ var scenarios = []struct {
 		}
 		return nil
 	}},
-	{"the same, if the search index were filled once for each 200", func(ctx context.Context, b *bench) error {
-		if _, err := b.db.Exec(`DROP TRIGGER message_search_insert`); err != nil {
-			return err
-		}
-		_, archive := folders(b, b.store, 4)
-		for n := 0; n < 20_000 && ctx.Err() == nil; n += 200 {
-			var last int64
-			if err := b.db.QueryRow(`SELECT MAX(id) FROM messages`).Scan(&last); err != nil {
-				return err
-			}
-			if _, err := b.store.Save(context.WithoutCancel(ctx), archive, batchOf(600_000+n, 200)); err != nil {
-				return err
-			}
-			if _, err := b.db.Exec(`INSERT INTO message_search (rowid, subject, sender, recipients, snippet) SELECT id, subject, sender, recipients, snippet FROM message_search_source WHERE id > ?`, last); err != nil {
-				return err
-			}
-		}
-		return nil
-	}},
 	{"attachments of 20 MB, one after the other", func(ctx context.Context, b *bench) error {
 		data := make([]byte, 20_000_000)
 		for ctx.Err() == nil {

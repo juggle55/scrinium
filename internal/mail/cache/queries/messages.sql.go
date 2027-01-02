@@ -273,6 +273,29 @@ func (q *Queries) ForgetSeen(ctx context.Context, mailboxID int64) error {
 	return err
 }
 
+const indexAfter = `-- name: IndexAfter :exec
+INSERT INTO message_search (rowid, subject, sender, recipients, snippet)
+SELECT s.id, s.subject, s.sender, s.recipients, s.snippet FROM message_search_source AS s WHERE s.id > ?1
+`
+
+// Whatever adds messages or changes their previews has to tell the search index, in the same transaction and all at once: after many
+// single changes, SQLite would put the parts of the index together again each time. What is deleted leaves it by a trigger.
+func (q *Queries) IndexAfter(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, indexAfter, id)
+	return err
+}
+
+const indexAgain = `-- name: IndexAgain :exec
+INSERT OR REPLACE INTO message_search (rowid, subject, sender, recipients, snippet)
+SELECT s.id, s.subject, s.sender, s.recipients, s.snippet FROM message_search_source AS s WHERE s.id IN (SELECT value FROM json_each(CAST(?1 AS TEXT)))
+`
+
+// The same for messages that are known.
+func (q *Queries) IndexAgain(ctx context.Context, ids string) error {
+	_, err := q.db.ExecContext(ctx, indexAgain, ids)
+	return err
+}
+
 const isKnown = `-- name: IsKnown :one
 SELECT CAST(EXISTS (SELECT 1 FROM messages WHERE messages.mailbox_id = ?1 AND messages.uid = ?2)
     OR CAST(?3 AS TEXT) <> '' AND EXISTS (
@@ -339,6 +362,18 @@ func (q *Queries) KeywordsInUse(ctx context.Context, userID int64) ([]string, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const lastMessage = `-- name: LastMessage :one
+SELECT CAST(COALESCE(MAX(id), 0) AS INTEGER) AS id FROM messages
+`
+
+// Ids are never used again, so what is stored after this one has a higher id.
+func (q *Queries) LastMessage(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, lastMessage)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const locate = `-- name: Locate :many
@@ -811,9 +846,9 @@ func (q *Queries) SeenHereIn(ctx context.Context, arg SeenHereInParams) ([]uint3
 	return items, nil
 }
 
-const setSnippet = `-- name: SetSnippet :exec
+const setSnippet = `-- name: SetSnippet :many
 
-UPDATE messages SET snippet = ?1 WHERE mailbox_id = ?2 AND uid = ?3 AND snippet IS NOT ?1
+UPDATE messages SET snippet = ?1 WHERE mailbox_id = ?2 AND uid = ?3 AND snippet IS NOT ?1 RETURNING id
 `
 
 type SetSnippetParams struct {
@@ -823,9 +858,27 @@ type SetSnippetParams struct {
 }
 
 // The snippet is NULL until someone has looked for it, and empty if there is none.
-func (q *Queries) SetSnippet(ctx context.Context, arg SetSnippetParams) error {
-	_, err := q.db.ExecContext(ctx, setSnippet, arg.Snippet, arg.MailboxID, arg.UID)
-	return err
+func (q *Queries) SetSnippet(ctx context.Context, arg SetSnippetParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, setSnippet, arg.Snippet, arg.MailboxID, arg.UID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const stillNew = `-- name: StillNew :many

@@ -5,8 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math/rand"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -269,6 +272,75 @@ func TestIndexFollowsTheCache(t *testing.T) {
 	if err := e.db.QueryRow(`SELECT count(*) FROM messages`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("%d messages left, %v", left, err)
 	}
+}
+
+// Since 0056, no trigger tells the index of new messages and of changed previews. Whatever does one of these has to, and there is only this.
+func TestWhoTellsTheIndex(t *testing.T) {
+	var found []string
+	writes := regexp.MustCompile(`(?i)\b(INSERT|REPLACE)(\s+OR\s+\w+)?\s+INTO\s+messages\b|\bUPDATE\s+messages\s+SET\s[^;]*\b(snippet|subject|from_name|from_addr|to_json|cc_json)\s*=\s*[^;]*`)
+	err := filepath.WalkDir("../..", func(path string, _ fs.DirEntry, err error) error {
+		if err != nil || filepath.Ext(path) != ".sql" && filepath.Ext(path) != ".go" || strings.Contains(path, "migrations") || strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".sql.go") || strings.Contains(path, "dbtest") {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		for query := range strings.SplitSeq(string(b), "-- name: ") {
+			if name, text, _ := strings.Cut(query, " "); writes.MatchString(text) {
+				found = append(found, filepath.Base(path)+" "+name)
+			}
+		}
+		return err
+	})
+	if got := strings.Join(found, ", "); err != nil || got != "messages.sql ReplaceMessage, messages.sql SaveMessage, messages.sql SetSnippet, messages.sql AddSnippet" {
+		t.Errorf("%s, %v: who does this has to call IndexAfter or IndexAgain in the same transaction", got, err)
+	}
+}
+
+// A batch gets into the index at once, as one part of it. If each message did by itself, SQLite would put many parts together all the
+// time, and write several times as much.
+func TestIndexIsWrittenAtOnce(t *testing.T) {
+	e := newSearchEnv(t)
+	parts := func() (n int) {
+		t.Helper()
+		// How FTS5 keeps its parts: the number of each is in the upper bits of the id. What is below that is about the whole index.
+		if err := e.db.QueryRow(`SELECT COUNT(DISTINCT id >> 37) FROM message_search_data WHERE id >= 1 << 37`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	list := make([]Envelope, 200)
+	previews := make([]Preview, 200)
+	ids := make([]int64, 200)
+	uids := map[int64]uint32{}
+	for i := range list {
+		n := i + 1
+		list[i] = Envelope{UID: uint32(n), Subject: fmt.Sprintf("Report %d about %x", n, n*7919), ReceivedAt: day(1)}
+		previews[i] = Preview{NoPreview{ID: int64(n), MailboxID: e.boxes["1/INBOX"], UID: uint32(n)}, fmt.Sprintf("Hello %x", n*104729)}
+		ids[i], uids[int64(n)] = int64(n), uint32(n)
+	}
+	e.save("1/INBOX", list...)
+	if n := parts(); n != 1 {
+		t.Errorf("200 messages are %d parts", n)
+	}
+	if changed, err := e.store.AddPreviews(t.Context(), previews); err != nil || !changed {
+		t.Fatal(changed, err)
+	}
+	if n := parts(); n > 2 {
+		t.Errorf("with their previews, they are %d parts", n)
+	}
+	e.checkIndex("previews")
+	e.expect(1, fmt.Sprintf("hello %x", 77*104729), Scope{}, list[76].Subject)
+	moved, err := e.store.LocateAll(t.Context(), 1, ids)
+	if err != nil || len(moved) != 200 {
+		t.Fatal(len(moved), err)
+	}
+	if err := e.store.Move(t.Context(), moved, Target{ID: e.boxes["1/Archive"]}, 1, uids, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := parts(); n > 3 {
+		t.Errorf("and when they were moved, %d parts", n)
+	}
+	e.checkIndex("move")
+	e.expect(1, fmt.Sprintf("hello %x in:archive", 77*104729), Scope{}, list[76].Subject)
 }
 
 // BenchmarkSearch searches 100,000 made-up messages:

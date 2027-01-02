@@ -302,22 +302,36 @@ func (s *Store) Save(ctx context.Context, mailboxID int64, messages []Envelope) 
 	if err := s.saveAddresses(ctx, mailboxID, messages); err != nil {
 		return false, err
 	}
-	changed, err = s.each(ctx, len(messages), func(q *queries.Queries, i int) (int64, error) {
-		m := messages[i]
-		if s.left.has(mailboxID, m.UID) {
-			return 0, nil // it was moved away since the folder was asked
+	if len(messages) == 0 {
+		return false, nil
+	}
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := queries.New(db.Prepare(tx))
+		last, err := q.LastMessage(ctx)
+		if err != nil {
+			return err
 		}
-		return q.SaveMessage(ctx, queries.SaveMessageParams{
-			MailboxID: mailboxID, UID: m.UID,
-			MessageID: orNull(m.MessageID), InReplyTo: orNull(m.InReplyTo), ThreadKey: orNull(m.ThreadKey),
-			Subject: text(m.Subject), FromName: text(m.From.Name), FromAddr: text(m.From.Addr),
-			ToJSON: text(addressJSON(m.To)), CcJSON: text(addressJSON(m.Cc)),
-			ReceivedAt: inList(m.ReceivedAt), Size: number(m.Size),
-			Flags: m.Flags.String(), Seen: m.Flags.has(`\Seen`), Flagged: m.Flags.has(`\Flagged`), HasAttachments: m.HasAttachments, Automatic: m.Automatic, Keywords: m.Flags.keywords(),
-		})
+		for _, m := range messages {
+			if s.left.has(mailboxID, m.UID) {
+				continue // it was moved away since the folder was asked
+			}
+			rows, err := q.SaveMessage(ctx, queries.SaveMessageParams{
+				MailboxID: mailboxID, UID: m.UID,
+				MessageID: orNull(m.MessageID), InReplyTo: orNull(m.InReplyTo), ThreadKey: orNull(m.ThreadKey),
+				Subject: text(m.Subject), FromName: text(m.From.Name), FromAddr: text(m.From.Addr),
+				ToJSON: text(addressJSON(m.To)), CcJSON: text(addressJSON(m.Cc)),
+				ReceivedAt: inList(m.ReceivedAt), Size: number(m.Size),
+				Flags: m.Flags.String(), Seen: m.Flags.has(`\Seen`), Flagged: m.Flags.has(`\Flagged`), HasAttachments: m.HasAttachments, Automatic: m.Automatic, Keywords: m.Flags.keywords(),
+			})
+			if err != nil {
+				return err
+			}
+			changed = changed || rows > 0
+		}
+		return q.IndexAfter(ctx, last)
 	})
 	if err != nil || !changed {
-		return changed, err
+		return false, err
 	}
 	if err := s.q.SeenAgain(ctx, mailboxID); err != nil {
 		return changed, err

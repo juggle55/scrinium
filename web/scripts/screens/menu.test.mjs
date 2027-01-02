@@ -72,6 +72,7 @@ inBrowser("the rail creates what the open part is for", "/", { width: 1024 }, as
   await click(page, "Neuer Kontakt");
   await until(page, "heading() === 'Neuer Kontakt'");
   await ask(page, "history.back()");
+  await until(page, "heading() !== 'Neuer Kontakt'"); // or going back could still come after the click
   // There is nothing to create in the settings, and still nothing moves.
   await click(page, "Einstellungen");
   await until(page, `${top}.ariaLabel === "Aktualisieren"`);

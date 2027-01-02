@@ -2,7 +2,9 @@ package cache
 
 import (
 	"context"
+	"database/sql"
 
+	"github.com/juggle55/scrinium/internal/db"
 	"github.com/juggle55/scrinium/internal/mail/cache/queries"
 )
 
@@ -49,11 +51,19 @@ type Preview struct {
 // AddPreviews stores snippets, unless the messages have got one or were moved meanwhile.
 // It reports whether anything changed that can be seen.
 func (s *Store) AddPreviews(ctx context.Context, list []Preview) (changed bool, err error) {
-	_, err = s.each(ctx, len(list), func(q *queries.Queries, i int) (int64, error) {
-		p := list[i]
-		n, err := q.AddSnippet(ctx, queries.AddSnippetParams{Snippet: text(p.Snippet), ID: p.ID, MailboxID: p.MailboxID, UID: p.UID})
-		changed = changed || n > 0 && p.Snippet != ""
-		return n, err
+	var found []int64
+	err = db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := queries.New(db.Prepare(tx))
+		for _, p := range list {
+			n, err := q.AddSnippet(ctx, queries.AddSnippetParams{Snippet: text(p.Snippet), ID: p.ID, MailboxID: p.MailboxID, UID: p.UID})
+			if err != nil {
+				return err
+			}
+			if n > 0 && p.Snippet != "" {
+				found = append(found, p.ID)
+			}
+		}
+		return q.IndexAgain(ctx, jsonList(found))
 	})
-	return changed, err
+	return err == nil && len(found) > 0, err
 }

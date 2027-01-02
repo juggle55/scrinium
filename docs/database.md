@@ -90,7 +90,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
 | `senders` | only copy | addresses to write from, with name and signature. The first is that of `mail_settings`, kept by triggers | account | a few |
 | `mailboxes` | cache | folders, and how far each is synced | account | with the folder on the server. What is shared with it goes too |
 | `messages` | cache | what lists show of a message | folder | 16 MB, and 9 MB for its indexes. With the message on the server |
-| `message_search` | cache | index of texts | message, by triggers | 28 MB, the largest of all: trigrams find parts of words |
+| `message_search` | cache | index of texts | message. New ones and previews by `Store` in `internal/mail/cache`, deleting by a trigger | 28 MB, the largest of all: trigrams find parts of words |
 | `conversation_ids` | cache | which message ids belong together | account | 5 MB. Once a day, those of conversations without any message |
 | `addresses` | cache | suggestions while writing | account | 1 MB. Stays when the message goes, on purpose |
 | `seen_here` | only copy | what someone has read where Scrinium must not say so on the server | user, message | with the message |
@@ -155,6 +155,7 @@ An account is what the user sees and owns. It has mail, calendars and contacts, 
   - `mail_settings.email` and the first of `senders`: triggers.
   - `dav_collections.user_id` repeats the owner of the account, so that queries can start with the collections of a user. Without
     it, SQLite would read those of all users. A foreign key over both columns refuses any other user.
+  - `message_search` repeats the texts of `messages`, for the search: a trigger for what is deleted, and for all else the four functions of `Store` that [Search](architecture/search.md) names.
   - `messages.seen`, `flagged` and `keywords` repeat `flags`, for the indexes. `Store.Save` and `Store.UpdateFlags` write all four. `keywords` has only what can be a tag.
   - `collection_id` in `events`, `tasks`, `contacts` and `contact_groups` repeats that of the object, for the indexes. An object never
     changes its collection: moving makes a new one.

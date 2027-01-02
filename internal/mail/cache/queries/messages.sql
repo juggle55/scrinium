@@ -52,6 +52,21 @@ ON CONFLICT (mailbox_id, uid) DO UPDATE SET
     flags = excluded.flags, seen = excluded.seen, flagged = excluded.flagged, keywords = excluded.keywords
 WHERE flags <> excluded.flags;
 
+-- name: LastMessage :one
+-- Ids are never used again, so what is stored after this one has a higher id.
+SELECT CAST(COALESCE(MAX(id), 0) AS INTEGER) AS id FROM messages;
+
+-- name: IndexAfter :exec
+-- Whatever adds messages or changes their previews has to tell the search index, in the same transaction and all at once: after many
+-- single changes, SQLite would put the parts of the index together again each time. What is deleted leaves it by a trigger.
+INSERT INTO message_search (rowid, subject, sender, recipients, snippet)
+SELECT s.id, s.subject, s.sender, s.recipients, s.snippet FROM message_search_source AS s WHERE s.id > @id;
+
+-- name: IndexAgain :exec
+-- The same for messages that are known.
+INSERT OR REPLACE INTO message_search (rowid, subject, sender, recipients, snippet)
+SELECT s.id, s.subject, s.sender, s.recipients, s.snippet FROM message_search_source AS s WHERE s.id IN (SELECT value FROM json_each(CAST(@ids AS TEXT)));
+
 -- name: UpdateFlags :execrows
 UPDATE messages SET flags = @flags, seen = @seen, flagged = @flagged, keywords = @keywords
 WHERE mailbox_id = @mailbox_id AND uid = @uid AND flags <> @flags;
@@ -67,8 +82,8 @@ WHERE excluded.last_at > last_at OR excluded.written > written OR name = '';
 
 -- The snippet is NULL until someone has looked for it, and empty if there is none.
 
--- name: SetSnippet :exec
-UPDATE messages SET snippet = @snippet WHERE mailbox_id = @mailbox_id AND uid = @uid AND snippet IS NOT @snippet;
+-- name: SetSnippet :many
+UPDATE messages SET snippet = @snippet WHERE mailbox_id = @mailbox_id AND uid = @uid AND snippet IS NOT @snippet RETURNING id;
 
 -- name: AddSnippet :execrows
 UPDATE messages SET snippet = @snippet WHERE id = @id AND mailbox_id = @mailbox_id AND uid = @uid AND snippet IS NULL;

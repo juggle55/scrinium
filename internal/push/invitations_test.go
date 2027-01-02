@@ -55,7 +55,7 @@ func TestInvitationTexts(t *testing.T) {
 			e := remindEnv(t)
 			e.exec(`UPDATE senders SET address = 'a@x.test'`)
 			e.exec(`INSERT INTO senders (account_id, address, main, is_default) SELECT 5, 'a@x.test', 1, 1 WHERE NOT EXISTS (SELECT 1 FROM senders)`)
-			e.exec(`UPDATE users SET notify_detail = ?`, tt.detail)
+			e.exec(`UPDATE user_settings SET notify_detail = ?`, tt.detail)
 			if tt.stored != "" {
 				e.put("meeting", "Planning", start, tt.stored)
 			}

@@ -90,7 +90,7 @@ func (q *Queries) AddUpload(ctx context.Context, arg AddUploadParams) (int64, er
 const anyDraft = `-- name: AnyDraft :one
 SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice, remind_after, remind_at,
     encrypt, sign, quotes_secret
-FROM drafts WHERE id = ? AND user_id = ?
+FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE drafts.id = ? AND drafts.user_id = ?
 `
 
 type AnyDraftParams struct {
@@ -156,8 +156,8 @@ func (q *Queries) AttachImages(ctx context.Context, arg AttachImagesParams) erro
 }
 
 const closeDraft = `-- name: CloseDraft :execrows
-UPDATE drafts SET copy_at = NULL, notice = iif(notice IN ('changedElsewhere', 'changedTwice'), '', notice)
-WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id)
+UPDATE draft_sync SET copy_at = NULL, notice = iif(notice IN ('changedElsewhere', 'changedTwice'), '', notice)
+WHERE draft_sync.draft_id = (SELECT d.id FROM drafts AS d WHERE d.id = ? AND d.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = d.id))
 `
 
 type CloseDraftParams struct {
@@ -191,7 +191,7 @@ func (q *Queries) DeleteDraft(ctx context.Context, arg DeleteDraftParams) (int64
 }
 
 const deleteSupersededDrafts = `-- name: DeleteSupersededDrafts :exec
-DELETE FROM drafts WHERE user_id = ?1 AND superseded_by <> 0 AND superseded_at < ?2
+DELETE FROM drafts WHERE user_id = ?1 AND id IN (SELECT y.draft_id FROM draft_sync AS y WHERE y.superseded_by <> 0 AND y.superseded_at < ?2)
 `
 
 type DeleteSupersededDraftsParams struct {
@@ -251,8 +251,8 @@ func (q *Queries) DraftUser(ctx context.Context, id int64) (int64, error) {
 
 const drafts = `-- name: Drafts :many
 SELECT id, COALESCE(account_id, 0) AS account_id, to_text, subject, updated_at AS at, 0 AS message_id, notice,
-    CAST(COALESCE((SELECT MAX(o.id) FROM drafts AS o WHERE o.superseded_by = drafts.id), 0) AS INTEGER) AS replaces, '' AS to_json
-FROM drafts WHERE drafts.user_id = ?1 AND edited = 1 AND superseded_by = 0
+    CAST(COALESCE((SELECT MAX(o.draft_id) FROM draft_sync AS o WHERE o.superseded_by = drafts.id), 0) AS INTEGER) AS replaces, '' AS to_json
+FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE drafts.user_id = ?1 AND edited = 1 AND superseded_by = 0
     AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id)
 UNION ALL
 SELECT 0, a.id, '', COALESCE(m.subject, ''), m.received_at, m.id, '', 0, COALESCE(m.to_json, '')
@@ -329,37 +329,37 @@ func (q *Queries) MarkEdited(ctx context.Context, arg MarkEditedParams) (int64, 
 }
 
 const noteOnNewer = `-- name: NoteOnNewer :exec
-UPDATE drafts SET notice = ? WHERE drafts.id = (SELECT d.superseded_by FROM drafts AS d WHERE d.id = ?)
+UPDATE draft_sync SET notice = ? WHERE draft_sync.draft_id = (SELECT y.superseded_by FROM draft_sync AS y WHERE y.draft_id = ?)
 `
 
 type NoteOnNewerParams struct {
-	Notice string
-	ID     int64
+	Notice  string
+	DraftID int64
 }
 
 func (q *Queries) NoteOnNewer(ctx context.Context, arg NoteOnNewerParams) error {
-	_, err := q.db.ExecContext(ctx, noteOnNewer, arg.Notice, arg.ID)
+	_, err := q.db.ExecContext(ctx, noteOnNewer, arg.Notice, arg.DraftID)
 	return err
 }
 
 const noteOnSuperseded = `-- name: NoteOnSuperseded :exec
-UPDATE drafts SET notice = ? WHERE superseded_by <> 0 AND id = ?
+UPDATE draft_sync SET notice = ? WHERE superseded_by <> 0 AND draft_id = ?
 `
 
 type NoteOnSupersededParams struct {
-	Notice string
-	ID     int64
+	Notice  string
+	DraftID int64
 }
 
 func (q *Queries) NoteOnSuperseded(ctx context.Context, arg NoteOnSupersededParams) error {
-	_, err := q.db.ExecContext(ctx, noteOnSuperseded, arg.Notice, arg.ID)
+	_, err := q.db.ExecContext(ctx, noteOnSuperseded, arg.Notice, arg.DraftID)
 	return err
 }
 
 const openDraft = `-- name: OpenDraft :one
 SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice, remind_after, remind_at,
     encrypt, sign, quotes_secret
-FROM drafts WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id)
+FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id)
 `
 
 type OpenDraftParams struct {
@@ -457,7 +457,7 @@ func (q *Queries) SetText(ctx context.Context, arg SetTextParams) error {
 }
 
 const supersededBy = `-- name: SupersededBy :one
-SELECT superseded_by FROM drafts WHERE id = ? AND user_id = ?
+SELECT y.superseded_by FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE drafts.id = ? AND drafts.user_id = ?
 `
 
 type SupersededByParams struct {
@@ -473,16 +473,16 @@ func (q *Queries) SupersededBy(ctx context.Context, arg SupersededByParams) (int
 }
 
 const touchDraft = `-- name: TouchDraft :exec
-UPDATE drafts SET version = version + 1, copy_at = ?, superseded_by = 0 WHERE id = ?
+UPDATE draft_sync SET version = version + 1, copy_at = ?, superseded_by = 0 WHERE draft_id = ?
 `
 
 type TouchDraftParams struct {
-	CopyAt db.MaybeTime
-	ID     int64
+	CopyAt  db.MaybeTime
+	DraftID int64
 }
 
 func (q *Queries) TouchDraft(ctx context.Context, arg TouchDraftParams) error {
-	_, err := q.db.ExecContext(ctx, touchDraft, arg.CopyAt, arg.ID)
+	_, err := q.db.ExecContext(ctx, touchDraft, arg.CopyAt, arg.DraftID)
 	return err
 }
 

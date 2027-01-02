@@ -279,16 +279,16 @@ func (q *Queries) DeleteSubscribed(ctx context.Context, arg DeleteSubscribedPara
 }
 
 const forgetInvitationCalendar = `-- name: ForgetInvitationCalendar :exec
-UPDATE users SET invitation_calendar = NULL WHERE id = ? AND invitation_calendar = ?
+UPDATE user_settings SET invitation_calendar = NULL WHERE user_id = ? AND invitation_calendar = ?
 `
 
 type ForgetInvitationCalendarParams struct {
-	ID                 int64
+	UserID             int64
 	InvitationCalendar sql.NullInt64
 }
 
 func (q *Queries) ForgetInvitationCalendar(ctx context.Context, arg ForgetInvitationCalendarParams) error {
-	_, err := q.db.ExecContext(ctx, forgetInvitationCalendar, arg.ID, arg.InvitationCalendar)
+	_, err := q.db.ExecContext(ctx, forgetInvitationCalendar, arg.UserID, arg.InvitationCalendar)
 	return err
 }
 

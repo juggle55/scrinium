@@ -6,12 +6,12 @@ SELECT COUNT(*) FROM dav_collections WHERE user_id = ? AND subscribed;
 
 -- name: NextSubscription :one
 -- The one that waits the longest.
-SELECT s.collection_id, c.user_id, s.address_enc, s.host, s.etag, s.last_modified, s.next_at, s.every_seconds, s.failures, u.sync_feeds_minutes
-FROM subscriptions AS s JOIN dav_collections AS c ON c.id = s.collection_id JOIN users AS u ON u.id = c.user_id
+SELECT s.collection_id, c.user_id, s.address_enc, s.host, s.etag, s.last_modified, s.next_at, s.every_seconds, s.failures, p.sync_feeds_minutes
+FROM subscriptions AS s JOIN dav_collections AS c ON c.id = s.collection_id JOIN users AS u ON u.id = c.user_id JOIN user_settings AS p ON p.user_id = u.id
 WHERE NOT u.locked ORDER BY s.next_at, s.collection_id LIMIT 1;
 
 -- name: FeedsMinutes :one
-SELECT sync_feeds_minutes FROM users WHERE id = ?;
+SELECT sync_feeds_minutes FROM user_settings WHERE user_id = ?;
 
 -- name: Reschedule :exec
 -- Those that do not work wait as long as before.

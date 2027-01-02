@@ -442,13 +442,13 @@ func (s *Service) UpdateDraft(ctx context.Context, userID, id int64, c Content) 
 // moment later. If another program has a newer version, there are two drafts from
 // now on.
 func (s *Service) touch(ctx context.Context, q *queries.Queries, id int64) error {
-	if err := q.NoteOnSuperseded(ctx, queries.NoteOnSupersededParams{Notice: string(ChangedTwice), ID: id}); err != nil {
+	if err := q.NoteOnSuperseded(ctx, queries.NoteOnSupersededParams{Notice: string(ChangedTwice), DraftID: id}); err != nil {
 		return err
 	}
-	if err := q.NoteOnNewer(ctx, queries.NoteOnNewerParams{Notice: string(ChangedTwice), ID: id}); err != nil {
+	if err := q.NoteOnNewer(ctx, queries.NoteOnNewerParams{Notice: string(ChangedTwice), DraftID: id}); err != nil {
 		return err
 	}
-	return q.TouchDraft(ctx, queries.TouchDraftParams{CopyAt: db.At(time.Now().Add(s.opts.CopyDelay)).Some(), ID: id})
+	return q.TouchDraft(ctx, queries.TouchDraftParams{CopyAt: db.At(time.Now().Add(s.opts.CopyDelay)).Some(), DraftID: id})
 }
 
 // CloseDraft is called when the user has stopped writing. The copy on the server

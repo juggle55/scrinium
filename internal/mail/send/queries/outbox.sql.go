@@ -135,11 +135,11 @@ func (q *Queries) IsInOutbox(ctx context.Context, arg IsInOutboxParams) (bool, e
 }
 
 const keepThisVersion = `-- name: KeepThisVersion :exec
-UPDATE drafts SET superseded_by = 0 WHERE id = ?
+UPDATE draft_sync SET superseded_by = 0 WHERE draft_id = ?
 `
 
-func (q *Queries) KeepThisVersion(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, keepThisVersion, id)
+func (q *Queries) KeepThisVersion(ctx context.Context, draftID int64) error {
+	_, err := q.db.ExecContext(ctx, keepThisVersion, draftID)
 	return err
 }
 

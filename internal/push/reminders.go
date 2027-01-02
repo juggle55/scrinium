@@ -356,7 +356,7 @@ func (s *Store) reminded(ctx context.Context) (list []remindedUser, err error) {
 		if err != nil {
 			zone = time.UTC
 		}
-		list = append(list, remindedUser{id: r.ID, zone: zone, checked: r.RemindersCheckedAt.Time.Time(), since: r.RemindersSince.Time.Time()}) // 1970 without one
+		list = append(list, remindedUser{id: r.UserID, zone: zone, checked: r.RemindersCheckedAt.Time.Time(), since: r.RemindersSince.Time.Time()}) // 1970 without one
 	}
 	return list, nil
 }
@@ -372,7 +372,7 @@ func (s *Store) markShown(ctx context.Context, userID int64, r calendar.Reminder
 }
 
 func (s *Store) setChecked(ctx context.Context, userID int64, now time.Time) error {
-	if err := s.q.SetRemindersChecked(ctx, queries.SetRemindersCheckedParams{RemindersCheckedAt: db.At(now).Some(), ID: userID}); err != nil {
+	if err := s.q.SetRemindersChecked(ctx, queries.SetRemindersCheckedParams{RemindersCheckedAt: db.At(now).Some(), UserID: userID}); err != nil {
 		return err
 	}
 	return s.q.DeleteOldReminders(ctx, db.At(now))

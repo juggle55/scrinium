@@ -319,13 +319,13 @@ func (q *Queries) RemindAgain(ctx context.Context, arg RemindAgainParams) (int64
 }
 
 const remindedUsers = `-- name: RemindedUsers :many
-SELECT u.id, u.time_zone, u.reminders_checked_at, u.reminders_since FROM users AS u
-WHERE u.reminders AND EXISTS (SELECT 1 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > ?1 AND d.user_id = u.id)
-ORDER BY u.id
+SELECT r.user_id, r.time_zone, r.reminders_checked_at, r.reminders_since FROM reminder_state AS r JOIN user_settings AS u ON u.user_id = r.user_id
+WHERE u.reminders AND EXISTS (SELECT 1 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > ?1 AND d.user_id = r.user_id)
+ORDER BY r.user_id
 `
 
 type RemindedUsersRow struct {
-	ID                 int64
+	UserID             int64
 	TimeZone           string
 	RemindersCheckedAt db.MaybeTime
 	RemindersSince     db.MaybeTime
@@ -341,7 +341,7 @@ func (q *Queries) RemindedUsers(ctx context.Context, now db.Time) ([]RemindedUse
 	for rows.Next() {
 		var i RemindedUsersRow
 		if err := rows.Scan(
-			&i.ID,
+			&i.UserID,
 			&i.TimeZone,
 			&i.RemindersCheckedAt,
 			&i.RemindersSince,
@@ -408,16 +408,16 @@ func (q *Queries) SetNotify(ctx context.Context, arg SetNotifyParams) error {
 }
 
 const setRemindersChecked = `-- name: SetRemindersChecked :exec
-UPDATE users SET reminders_checked_at = ? WHERE id = ?
+UPDATE reminder_state SET reminders_checked_at = ? WHERE user_id = ?
 `
 
 type SetRemindersCheckedParams struct {
 	RemindersCheckedAt db.MaybeTime
-	ID                 int64
+	UserID             int64
 }
 
 func (q *Queries) SetRemindersChecked(ctx context.Context, arg SetRemindersCheckedParams) error {
-	_, err := q.db.ExecContext(ctx, setRemindersChecked, arg.RemindersCheckedAt, arg.ID)
+	_, err := q.db.ExecContext(ctx, setRemindersChecked, arg.RemindersCheckedAt, arg.UserID)
 	return err
 }
 
@@ -472,9 +472,9 @@ func (q *Queries) SilentAccounts(ctx context.Context, userID int64) ([]int64, er
 }
 
 const startReminders = `-- name: StartReminders :exec
-UPDATE users SET time_zone = COALESCE(NULLIF(CAST(?1 AS TEXT), ''), time_zone),
-    reminders_since = iif(EXISTS (SELECT 1 FROM push_devices AS d WHERE d.user_id = users.id), reminders_since, CAST(?2 AS INTEGER))
-WHERE users.id = ?3
+UPDATE reminder_state SET time_zone = COALESCE(NULLIF(CAST(?1 AS TEXT), ''), time_zone),
+    reminders_since = iif(EXISTS (SELECT 1 FROM push_devices AS d WHERE d.user_id = reminder_state.user_id), reminders_since, CAST(?2 AS INTEGER))
+WHERE reminder_state.user_id = ?3
 `
 
 type StartRemindersParams struct {
@@ -510,12 +510,12 @@ func (q *Queries) TakeReminderAgain(ctx context.Context, arg TakeReminderAgainPa
 
 const target = `-- name: Target :one
 SELECT d.user_id, d.endpoint_hash, d.subscription_enc, d.contact,
-    CAST((SELECT COALESCE(NULLIF(u.language, ''), d.language) FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS language,
-    CAST((SELECT u.notify_detail FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS notify_detail,
+    CAST((SELECT COALESCE(NULLIF(u.language, ''), d.language) FROM user_settings AS u WHERE u.user_id = d.user_id) AS TEXT) AS language,
+    CAST((SELECT u.notify_detail FROM user_settings AS u WHERE u.user_id = d.user_id) AS TEXT) AS notify_detail,
     CAST((SELECT iif(u.unread_badge, (SELECT COUNT(*) FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id JOIN mail_settings AS ms ON ms.account_id = a.id
-        WHERE a.enabled AND ((a.user_id = u.id AND ms.notify) OR EXISTS (SELECT 1 FROM working_shares AS w
-            WHERE w.grantee_id = u.id AND w.notify AND NOT w.hidden AND (w.account_id = a.id OR w.mailbox_id = b.id))) AND b.role = 'inbox' AND NOT m.seen
-            AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = u.id)), -1) FROM users AS u WHERE u.id = d.user_id) AS INTEGER) AS unread
+        WHERE a.enabled AND ((a.user_id = u.user_id AND ms.notify) OR EXISTS (SELECT 1 FROM working_shares AS w
+            WHERE w.grantee_id = u.user_id AND w.notify AND NOT w.hidden AND (w.account_id = a.id OR w.mailbox_id = b.id))) AND b.role = 'inbox' AND NOT m.seen
+            AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = u.user_id)), -1) FROM user_settings AS u WHERE u.user_id = d.user_id) AS INTEGER) AS unread
 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > ?1 AND d.id = ?2
 `
 
@@ -551,11 +551,11 @@ func (q *Queries) Target(ctx context.Context, arg TargetParams) (TargetRow, erro
 }
 
 const timeZone = `-- name: TimeZone :one
-SELECT time_zone FROM users WHERE id = ?
+SELECT time_zone FROM reminder_state WHERE user_id = ?
 `
 
-func (q *Queries) TimeZone(ctx context.Context, id int64) (string, error) {
-	row := q.db.QueryRowContext(ctx, timeZone, id)
+func (q *Queries) TimeZone(ctx context.Context, userID int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, timeZone, userID)
 	var time_zone string
 	err := row.Scan(&time_zone)
 	return time_zone, err

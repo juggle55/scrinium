@@ -24,7 +24,7 @@ func remindEnv(t *testing.T) *env {
 	e.exec(`INSERT INTO accounts (id, user_id, name, color) VALUES (7001, 1, 'Scrinium', ''); INSERT INTO logins (id, account_id, username) VALUES (7001, 7001, 'a'); INSERT INTO dav_settings (account_id, login_id, builtin) VALUES (7001, 7001, 1)`)
 	e.exec(`INSERT INTO dav_collections (id, user_id, account_id, kind, path, name, color, read_only) VALUES (1, 1, 7001, 'calendar', '/a/', 'A', '', 0)`)
 	e.reminders(true)
-	e.exec(`UPDATE users SET reminders_since = NULL`)
+	e.exec(`UPDATE reminder_state SET reminders_since = NULL`)
 	return e
 }
 
@@ -34,6 +34,30 @@ func (e *env) reminders(on bool) {
 	e.must(err)
 	p.Reminders = on
 	e.must(e.auth.SetPreferences(e.t.Context(), 1, p))
+}
+
+// Turning reminders on does not make up for what was due before, but nothing else that is chosen begins them anew.
+func TestRemindersBeginWhenTurnedOn(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	since := func() (at int64) {
+		t.Helper()
+		e.must(e.db.QueryRow(`SELECT COALESCE(reminders_since, 0) FROM reminder_state WHERE user_id = 1`).Scan(&at))
+		return at
+	}
+	set := func(at int64) { e.exec(`UPDATE reminder_state SET reminders_since = ?`, at) }
+	e.reminders(false)
+	set(1767225600000)
+	if e.reminders(false); since() != 1767225600000 {
+		t.Error("began while they are off")
+	}
+	if e.reminders(true); since() < time.Now().Add(-time.Minute).UnixMilli() {
+		t.Errorf("began at %d", since())
+	}
+	set(1767225600000)
+	if e.reminders(true); since() != 1767225600000 {
+		t.Error("began again, and were on")
+	}
 }
 
 // put stores an event that replaces the one with the same UID.

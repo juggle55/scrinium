@@ -44,19 +44,19 @@ func (q *Queries) CountSubscriptions(ctx context.Context, userID int64) (int64, 
 }
 
 const feedsMinutes = `-- name: FeedsMinutes :one
-SELECT sync_feeds_minutes FROM users WHERE id = ?
+SELECT sync_feeds_minutes FROM user_settings WHERE user_id = ?
 `
 
-func (q *Queries) FeedsMinutes(ctx context.Context, id int64) (int, error) {
-	row := q.db.QueryRowContext(ctx, feedsMinutes, id)
+func (q *Queries) FeedsMinutes(ctx context.Context, userID int64) (int, error) {
+	row := q.db.QueryRowContext(ctx, feedsMinutes, userID)
 	var sync_feeds_minutes int
 	err := row.Scan(&sync_feeds_minutes)
 	return sync_feeds_minutes, err
 }
 
 const nextSubscription = `-- name: NextSubscription :one
-SELECT s.collection_id, c.user_id, s.address_enc, s.host, s.etag, s.last_modified, s.next_at, s.every_seconds, s.failures, u.sync_feeds_minutes
-FROM subscriptions AS s JOIN dav_collections AS c ON c.id = s.collection_id JOIN users AS u ON u.id = c.user_id
+SELECT s.collection_id, c.user_id, s.address_enc, s.host, s.etag, s.last_modified, s.next_at, s.every_seconds, s.failures, p.sync_feeds_minutes
+FROM subscriptions AS s JOIN dav_collections AS c ON c.id = s.collection_id JOIN users AS u ON u.id = c.user_id JOIN user_settings AS p ON p.user_id = u.id
 WHERE NOT u.locked ORDER BY s.next_at, s.collection_id LIMIT 1
 `
 

@@ -32,7 +32,7 @@ func TestPace(t *testing.T) {
 	b.Restart()
 	choose := func(minutes string) {
 		t.Helper()
-		b.Exec(`UPDATE users SET sync_dav_minutes = ` + minutes + ` WHERE id = 1`)
+		b.Exec(`UPDATE user_settings SET sync_dav_minutes = ` + minutes + ` WHERE user_id = 1`)
 	}
 	asked := func(n int32) {
 		t.Helper()

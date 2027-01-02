@@ -33,7 +33,7 @@ func TestRounds(t *testing.T) {
 		{1, 1, 2, 60, 30, "30m 30m 60m"},
 	} {
 		s.SetMinPace(c.floor)
-		_, err := database.Exec(`UPDATE users SET sync_folders_minutes = ?, sync_dav_minutes = ? WHERE id = 1`, c.folders, c.dav)
+		_, err := database.Exec(`UPDATE user_settings SET sync_folders_minutes = ?, sync_dav_minutes = ? WHERE user_id = 1`, c.folders, c.dav)
 		_, err2 := database.Exec(`UPDATE accounts SET sync_folders_minutes = ?, sync_dav_minutes = ?`, c.ownFolders, c.ownDAV)
 		if err := errors.Join(err, err2); err != nil {
 			t.Fatal(err)
@@ -82,12 +82,12 @@ func TestSetPace(t *testing.T) {
 	// The database has the same list.
 	for n := range 100 {
 		for _, column := range []string{"sync_folders_minutes", "sync_dav_minutes"} {
-			_, user := database.Exec(`UPDATE users SET `+column+` = ? WHERE id = 1`, n)
+			_, user := database.Exec(`UPDATE user_settings SET `+column+` = ? WHERE user_id = 1`, n)
 			_, account := database.Exec(`UPDATE accounts SET `+column+` = ? WHERE id = 1`, n)
 			if pace.Known(n) != (user == nil) || (n == 0 || pace.Known(n)) != (account == nil) {
 				t.Errorf("%s = %d: %v, %v", column, n, user, account)
 			}
-			if user != nil && !strings.Contains(user.Error(), "users_sync") {
+			if user != nil && !strings.Contains(user.Error(), "settings_sync") {
 				t.Error(user)
 			}
 		}

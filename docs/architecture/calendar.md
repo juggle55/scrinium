@@ -178,7 +178,7 @@ apply wherever the user is; for both, the browser sends its zone.
 - **RustiCal 0.20.3 has such calendars already,** one for each address book, and no standard property says so. So ours leaves out a birthday if a
   calendar that the server lets nobody change has something with that name on this whole day, every year. If the user hides that calendar, ours has it again.
   When a birthday is removed from a contact, RustiCal does not announce that its own event is gone; the daily comparison finds out.
-- **Reminders** are one choice for all, at 9:00 on the day or the day before (`users.birthdays_remind`).
+- **Reminders** are one choice for all, at 9:00 on the day or the day before (`user_settings.birthdays_remind`).
 
 ## Calendars from an address (M13)
 
@@ -193,7 +193,7 @@ apply wherever the user is; for both, the browser sends its zone.
   name the address. It cannot be shown again or changed.
 - **Only `https` and only public addresses** (`publicnet`), also after each of at most five redirects. No addresses with a password.
   30 attempts per user and hour, 30 calendars per user.
-- **How often:** as the user has chosen (`users.sync_feeds_minutes`), or else every six hours or as the file says (`REFRESH-INTERVAL`, `X-PUBLISHED-TTL`), between one hour and a week. `every_seconds` keeps
+- **How often:** as the user has chosen (`user_settings.sync_feeds_minutes`), or else every six hours or as the file says (`REFRESH-INTERVAL`, `X-PUBLISHED-TTL`), between one hour and a week. `every_seconds` keeps
   what the file says. Another choice counts from the last time, so changing it back and forth asks nobody more often. Always with `If-None-Match` and
   `If-Modified-Since`. After errors, after one hour, two, four, up to a day. The old events stay, and the list says since when.
 - **Up to 5 MB,** also after unpacking, and 10,000 events, which take less than a second to store. `ics.ReadFile` takes the file apart; what is damaged is left

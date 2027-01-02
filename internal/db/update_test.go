@@ -176,8 +176,8 @@ func TestUpdateRepairsAndCounts(t *testing.T) { // not parallel, because of the 
 	}
 	// And from now on:
 	for _, wrong := range []string{
-		`UPDATE mailboxes SET role = 'nonsense'`, `UPDATE users SET contact_order = ''`, `UPDATE users SET notify_detail = 'all'`, `UPDATE users SET color_mode = 'blue'`,
-		`UPDATE drafts SET notice = 'what'`, `UPDATE drafts SET remind_after = 60, remind_at = 1798791300000`, `UPDATE later SET state = 'lost'`,
+		`UPDATE mailboxes SET role = 'nonsense'`, `UPDATE user_settings SET contact_order = ''`, `UPDATE user_settings SET notify_detail = 'all'`, `UPDATE user_settings SET color_mode = 'blue'`,
+		`UPDATE draft_sync SET notice = 'what'`, `UPDATE drafts SET remind_after = 60, remind_at = 1798791300000`, `UPDATE later SET state = 'lost'`,
 	} {
 		if _, err := database.Exec(wrong); err == nil || !strings.Contains(err.Error(), "CHECK") {
 			t.Errorf("%s: %v", wrong, err)
@@ -214,16 +214,16 @@ func TestUpdateWithUnreadableTimes(t *testing.T) { // not parallel, because of t
 		return fmt.Sprintf(`CASE WHEN %[1]s IS NULL THEN 'none' WHEN %[1]s BETWEEN %[2]d AND %[3]d THEN 'now' WHEN %[1]s < 1000000000000 THEN 'over' ELSE 'kept' END`, column, before.UnixMilli(), time.Now().UnixMilli()+1000)
 	}
 	for query, want := range map[string]string{
-		`SELECT ` + about("expires_at") + ` || ' ' || ` + about("last_seen_at") + ` || ' ' || ` + about("confirmed_at") + ` FROM sessions WHERE id = 1`:                                                "over now none",
-		`SELECT ` + about("expires_at") + ` || ' ' || ` + about("used_at") + ` FROM user_invitations WHERE user_id = 1`:                                                                                "over none",
-		`SELECT ` + about("expires_at") + ` || ' ' || ` + about("used_at") + ` FROM user_invitations WHERE user_id = 2`:                                                                                "over now",
-		`SELECT state || ' ' || ` + about("send_at") + ` || ' ' || (error_text LIKE '%tooLateToSend%' AND json_valid(error_text)) FROM outbox WHERE user_id = 1 ORDER BY id LIMIT 1`:                   "failed none 1",
-		`SELECT state || ' ' || ` + about("send_at") + ` FROM outbox WHERE user_id = 2 ORDER BY id LIMIT 1`:                                                                                            "failed none",
-		`SELECT state || ' ' || ` + about("due_at") + ` FROM later WHERE account_id = 1 AND message_id = 'x'`:                                                                                          "away now",
-		`SELECT body || ' ' || ` + about("remind_at") + ` || ' ' || ` + about("updated_at") + ` || ' ' || ` + about("superseded_at") + ` || ' ' || ` + about("copy_at") + ` FROM drafts WHERE id = 11`: "Half a sent none now now none",
-		`SELECT received_at FROM messages WHERE mailbox_id = 10`:                                                                                                                                       "0",
-		`SELECT ` + about("next_at") + ` FROM subscriptions WHERE collection_id = 12`:                                                                                                                  "now",
-		`SELECT ` + about("created_at") + ` || ' ' || ` + about("reminders_since") + ` FROM users WHERE id = 1`:                                                                                        "now none",
+		`SELECT ` + about("expires_at") + ` || ' ' || ` + about("last_seen_at") + ` || ' ' || ` + about("confirmed_at") + ` FROM sessions WHERE id = 1`:                                                                                 "over now none",
+		`SELECT ` + about("expires_at") + ` || ' ' || ` + about("used_at") + ` FROM user_invitations WHERE user_id = 1`:                                                                                                                 "over none",
+		`SELECT ` + about("expires_at") + ` || ' ' || ` + about("used_at") + ` FROM user_invitations WHERE user_id = 2`:                                                                                                                 "over now",
+		`SELECT state || ' ' || ` + about("send_at") + ` || ' ' || (error_text LIKE '%tooLateToSend%' AND json_valid(error_text)) FROM outbox WHERE user_id = 1 ORDER BY id LIMIT 1`:                                                    "failed none 1",
+		`SELECT state || ' ' || ` + about("send_at") + ` FROM outbox WHERE user_id = 2 ORDER BY id LIMIT 1`:                                                                                                                             "failed none",
+		`SELECT state || ' ' || ` + about("due_at") + ` FROM later WHERE account_id = 1 AND message_id = 'x'`:                                                                                                                           "away now",
+		`SELECT body || ' ' || ` + about("remind_at") + ` || ' ' || ` + about("updated_at") + ` || ' ' || ` + about("superseded_at") + ` || ' ' || ` + about("copy_at") + ` FROM drafts JOIN draft_sync ON draft_id = id WHERE id = 11`: "Half a sent none now now none",
+		`SELECT received_at FROM messages WHERE mailbox_id = 10`:                                                                                                                                                                        "0",
+		`SELECT ` + about("next_at") + ` FROM subscriptions WHERE collection_id = 12`:                                                                                                                                                   "now",
+		`SELECT ` + about("created_at") + ` || ' ' || ` + about("reminders_since") + ` FROM users JOIN reminder_state ON user_id = id WHERE id = 1`:                                                                                     "now none",
 	} {
 		var got string
 		if err := database.QueryRow(query).Scan(&got); err != nil || got != want {
@@ -235,6 +235,74 @@ func TestUpdateWithUnreadableTimes(t *testing.T) { // not parallel, because of t
 		if i < 0 || !strings.Contains(strings.SplitN(log.String()[i:], "\n", 2)[0], fmt.Sprintf("rows=%d", rows)) {
 			t.Errorf("%s: not counted as %d in\n%s", what, rows, log.String())
 		}
+	}
+}
+
+// Whoever never changed a setting has those of a new user, and an id of a draft never comes back.
+func TestUpdateDividesTables(t *testing.T) {
+	t.Parallel()
+	path := dbtest.Filled(t, 53)
+	dbtest.Exec(t, path, `INSERT INTO users (id, name, password_hash) VALUES (3, 'plain', 'x')`,
+		`INSERT INTO drafts (id, user_id, body, created_at, updated_at) VALUES (99, 3, 'gone', '2026-11-01T08:15:00.123Z', '2026-11-01T08:15:00.123Z')`, `DELETE FROM drafts WHERE id = 99`)
+	database, err := Open(t.Context(), path, WithKey(dbtest.Box()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbtest.CheckAtEnd(t, database)
+	var user, draft int64
+	if err := database.QueryRow(`INSERT INTO users (name, password_hash) VALUES ('new', 'x') RETURNING id`).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.QueryRow(`INSERT INTO drafts (user_id, created_at, updated_at) VALUES (3, 1767225600000, 1767225600000) RETURNING id`).Scan(&draft); err != nil || user != 4 || draft != 100 {
+		t.Errorf("user %d, draft %d, %v", user, draft, err)
+	}
+	for _, table := range []string{"user_settings", "reminder_state"} {
+		rows := dbtest.Rows(t, database, `SELECT * FROM `+table+` WHERE user_id > 2 ORDER BY user_id`)
+		if len(rows) != 2 {
+			t.Fatalf("%s has %d rows", table, len(rows))
+		}
+		delete(rows[0], "user_id")
+		delete(rows[1], "user_id")
+		if !maps.Equal(rows[0], rows[1]) {
+			t.Errorf("%s: %v, and %v for a new user", table, rows[0], rows[1])
+		}
+	}
+	if got := dbtest.Rows(t, database, `SELECT version, copied, notice FROM draft_sync WHERE draft_id = 100`); len(got) != 1 || got[0]["copied"] != "int64 -1" || got[0]["version"] != "int64 0" {
+		t.Errorf("a new draft: %v", got)
+	}
+}
+
+// If the update lost something, it would end there, and change nothing.
+func TestUpdateNoticesWhatIsLost(t *testing.T) {
+	t.Parallel()
+	path := dbtest.Filled(t, 53)
+	before := contents(t, path)
+	database := plain(t, path)
+	list := waiting(t, database)
+	i := slices.IndexFunc(list, func(m migration) bool { return m.version == 55 })
+	whole := list[i].body
+	for _, loss := range []string{
+		`DELETE FROM drafts WHERE id = 10`, `DELETE FROM draft_sync WHERE draft_id = 10`, `UPDATE drafts SET body = '' WHERE id = 10`, `UPDATE drafts SET rich = NULL WHERE id = 10`,
+		`DELETE FROM user_settings WHERE user_id = 1`, `DELETE FROM reminder_state WHERE user_id = 1`, `DELETE FROM users WHERE id = 2`,
+	} {
+		const check = "CREATE TABLE lost_0055"
+		if list[i].body = strings.Replace(whole, check, loss+";\n"+check, 1); list[i].body == whole {
+			t.Fatal("nothing is checked")
+		}
+		conn, err := database.Conn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.ExecContext(t.Context(), `PRAGMA foreign_keys = OFF`); err != nil { // as migrate does
+			t.Fatal(err)
+		}
+		if _, err := applyAll(t.Context(), conn, list[:i+1], &keyring{}); err == nil || !strings.Contains(err.Error(), "nothing_is_lost") {
+			t.Errorf("%s: %v", loss, err)
+		}
+		conn.Close()
+	}
+	if !reflect.DeepEqual(dbtest.Contents(t, database), before) {
+		t.Error("the database is not as before")
 	}
 }
 

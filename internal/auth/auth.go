@@ -333,13 +333,21 @@ func (s *Service) SetPreferences(ctx context.Context, userID int64, p Preference
 	if !pace.Known(p.SyncFoldersMinutes) || !pace.Known(p.SyncDAVMinutes) || !slices.Contains([]int{0, 60, 360, 1440}, p.SyncFeedsMinutes) {
 		return invalid.New(phrase.BadRequest.Say())
 	}
-	return s.q.SetPreferences(ctx, queries.SetPreferencesParams{
-		MarkSeenOnOpen: p.MarkSeenOnOpen, Language: p.Language, ContactOrder: string(p.ContactOrder),
-		NotifyDetail: string(p.NotifyDetail), Formatting: p.Formatting, Conversations: p.Conversations,
-		Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
-		Theme: p.Theme, ColorMode: string(p.ColorMode), TasksInCalendar: p.TasksInCalendar,
-		SyncFoldersMinutes: p.SyncFoldersMinutes, SyncDavMinutes: p.SyncDAVMinutes, SyncFeedsMinutes: p.SyncFeedsMinutes,
-		Now: int64(db.At(s.now())), ID: userID,
+	return db.Transaction(ctx, s.db, func(tx *sql.Tx) error {
+		q := s.q.WithTx(tx)
+		if p.Reminders {
+			if err := q.BeginReminders(ctx, queries.BeginRemindersParams{Now: db.At(s.now()).Some(), UserID: userID}); err != nil {
+				return err
+			}
+		}
+		return q.SetPreferences(ctx, queries.SetPreferencesParams{
+			MarkSeenOnOpen: p.MarkSeenOnOpen, Language: p.Language, ContactOrder: string(p.ContactOrder),
+			NotifyDetail: string(p.NotifyDetail), Formatting: p.Formatting, Conversations: p.Conversations,
+			Reminders: p.Reminders, UnreadBadge: p.UnreadBadge, UndoSeconds: p.UndoSeconds,
+			Theme: p.Theme, ColorMode: string(p.ColorMode), TasksInCalendar: p.TasksInCalendar,
+			SyncFoldersMinutes: p.SyncFoldersMinutes, SyncDavMinutes: p.SyncDAVMinutes, SyncFeedsMinutes: p.SyncFeedsMinutes,
+			UserID: userID,
+		})
 	})
 }
 

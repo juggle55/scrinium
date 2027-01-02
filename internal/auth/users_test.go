@@ -610,7 +610,10 @@ var everything = []string{
 	`INSERT INTO ended_shares (owner_id, account_id, grantee_id, folder, since, at) SELECT user_id, id, ?1, 'Family', 1767225600000, 1767225600000 FROM accounts WHERE user_id <> ?1 LIMIT 1`,
 	`INSERT INTO seen_again (mailbox_id, message_id, user_id) VALUES (?1, 'id', ?1)`,
 	`INSERT INTO share_log (at, owner_id, actor_id, actor_name, kind, target_id, target_name, action, count) VALUES (1767225600000, ?1, ?1, 'me', 'mailbox', ?1, 'INBOX', 'seen', 1)`,
-	`UPDATE users SET invitation_calendar = ?1, passkey_handle = randomblob(32) WHERE id = ?1`,
+	`UPDATE users SET passkey_handle = randomblob(32) WHERE id = ?1`,
+	// Their rows are there by a trigger, like that of a draft in draft_sync.
+	`UPDATE user_settings SET invitation_calendar = ?1 WHERE user_id = ?1`,
+	`UPDATE reminder_state SET reminders_since = 1767225600000 WHERE user_id = ?1`,
 }
 
 // tablesOf returns the tables with rows that belong to someone, and which of them are

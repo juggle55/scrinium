@@ -114,7 +114,7 @@ Others record the commands and requests that GreenMail, Dovecot, Radicale and Ru
   offers to asks only that. It gets no `PUT`, no `DELETE` and no `PROPPATCH`.
 - Its name and colour can only change with the same request that ends it. Whether it is shown is only known to
   Scrinium and can always change.
-- It cannot be the calendar for invitations: the switch clears `users.invitation_calendar`, and the dialog says
+- It cannot be the calendar for invitations: the switch clears `user_settings.invitation_calendar`, and the dialog says
   so. Answers are stored elsewhere.
 - Contacts in it are still suggested, and its events still remind.
 - A phone writes to Radicale directly, so this only concerns Scrinium.

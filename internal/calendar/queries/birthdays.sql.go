@@ -10,7 +10,7 @@ import (
 )
 
 const birthdaySettings = `-- name: BirthdaySettings :one
-SELECT birthdays AS shown, birthdays_hidden AS hidden, birthdays_remind AS remind FROM users WHERE id = ?
+SELECT birthdays AS shown, birthdays_hidden AS hidden, birthdays_remind AS remind FROM user_settings WHERE user_id = ?
 `
 
 type BirthdaySettingsRow struct {
@@ -19,8 +19,8 @@ type BirthdaySettingsRow struct {
 	Remind string
 }
 
-func (q *Queries) BirthdaySettings(ctx context.Context, id int64) (BirthdaySettingsRow, error) {
-	row := q.db.QueryRowContext(ctx, birthdaySettings, id)
+func (q *Queries) BirthdaySettings(ctx context.Context, userID int64) (BirthdaySettingsRow, error) {
+	row := q.db.QueryRowContext(ctx, birthdaySettings, userID)
 	var i BirthdaySettingsRow
 	err := row.Scan(&i.Shown, &i.Hidden, &i.Remind)
 	return i, err
@@ -66,14 +66,14 @@ func (q *Queries) Birthdays(ctx context.Context, userID int64) ([]BirthdaysRow, 
 }
 
 const setBirthdays = `-- name: SetBirthdays :exec
-UPDATE users SET birthdays = ?, birthdays_hidden = ?, birthdays_remind = ? WHERE id = ?
+UPDATE user_settings SET birthdays = ?, birthdays_hidden = ?, birthdays_remind = ? WHERE user_id = ?
 `
 
 type SetBirthdaysParams struct {
 	Birthdays       bool
 	BirthdaysHidden bool
 	BirthdaysRemind string
-	ID              int64
+	UserID          int64
 }
 
 func (q *Queries) SetBirthdays(ctx context.Context, arg SetBirthdaysParams) error {
@@ -81,7 +81,7 @@ func (q *Queries) SetBirthdays(ctx context.Context, arg SetBirthdaysParams) erro
 		arg.Birthdays,
 		arg.BirthdaysHidden,
 		arg.BirthdaysRemind,
-		arg.ID,
+		arg.UserID,
 	)
 	return err
 }

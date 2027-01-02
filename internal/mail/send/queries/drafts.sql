@@ -5,7 +5,7 @@
 DELETE FROM drafts WHERE user_id = @user_id AND edited = 0 AND created_at < @before;
 
 -- name: DeleteSupersededDrafts :exec
-DELETE FROM drafts WHERE user_id = @user_id AND superseded_by <> 0 AND superseded_at < @before;
+DELETE FROM drafts WHERE user_id = @user_id AND id IN (SELECT y.draft_id FROM draft_sync AS y WHERE y.superseded_by <> 0 AND y.superseded_at < @before);
 
 -- name: AddDraft :one
 INSERT INTO drafts (user_id, account_id, sender_id, to_text, cc_text, subject, body, in_reply_to, refs, created_at, updated_at, rich, unsubscribes, encrypt, sign, quotes_secret)
@@ -16,26 +16,26 @@ SELECT s.id, s.account_id, s.address, COALESCE(s.name, '') AS name, s.signature,
 FROM senders AS s JOIN accounts AS a ON a.id = s.account_id WHERE s.id = ? AND a.user_id = ?;
 
 -- name: SupersededBy :one
-SELECT superseded_by FROM drafts WHERE id = ? AND user_id = ?;
+SELECT y.superseded_by FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE drafts.id = ? AND drafts.user_id = ?;
 
 -- name: OpenDraft :one
 SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice, remind_after, remind_at,
     encrypt, sign, quotes_secret
-FROM drafts WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);
+FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);
 
 -- name: AnyDraft :one
 -- The same, also if it is in the outbox.
 SELECT COALESCE(account_id, 0) AS account_id, COALESCE(sender_id, 0) AS sender_id, to_text, cc_text, bcc_text, subject, body, updated_at, rich, notice, remind_after, remind_at,
     encrypt, sign, quotes_secret
-FROM drafts WHERE id = ? AND user_id = ?;
+FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE drafts.id = ? AND drafts.user_id = ?;
 
 -- name: DraftUser :one
 SELECT user_id FROM drafts WHERE id = ?;
 
 -- name: Drafts :many
 SELECT id, COALESCE(account_id, 0) AS account_id, to_text, subject, updated_at AS at, 0 AS message_id, notice,
-    CAST(COALESCE((SELECT MAX(o.id) FROM drafts AS o WHERE o.superseded_by = drafts.id), 0) AS INTEGER) AS replaces, '' AS to_json
-FROM drafts WHERE drafts.user_id = @user_id AND edited = 1 AND superseded_by = 0
+    CAST(COALESCE((SELECT MAX(o.draft_id) FROM draft_sync AS o WHERE o.superseded_by = drafts.id), 0) AS INTEGER) AS replaces, '' AS to_json
+FROM drafts JOIN draft_sync AS y ON y.draft_id = drafts.id WHERE drafts.user_id = @user_id AND edited = 1 AND superseded_by = 0
     AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id)
 UNION ALL
 SELECT 0, a.id, '', COALESCE(m.subject, ''), m.received_at, m.id, '', 0, COALESCE(m.to_json, '')
@@ -53,17 +53,17 @@ UPDATE drafts SET account_id = (SELECT a.id FROM accounts AS a WHERE a.id = @acc
 WHERE drafts.id = @id;
 
 -- name: NoteOnSuperseded :exec
-UPDATE drafts SET notice = ? WHERE superseded_by <> 0 AND id = ?;
+UPDATE draft_sync SET notice = ? WHERE superseded_by <> 0 AND draft_id = ?;
 
 -- name: NoteOnNewer :exec
-UPDATE drafts SET notice = ? WHERE drafts.id = (SELECT d.superseded_by FROM drafts AS d WHERE d.id = ?);
+UPDATE draft_sync SET notice = ? WHERE draft_sync.draft_id = (SELECT y.superseded_by FROM draft_sync AS y WHERE y.draft_id = ?);
 
 -- name: TouchDraft :exec
-UPDATE drafts SET version = version + 1, copy_at = ?, superseded_by = 0 WHERE id = ?;
+UPDATE draft_sync SET version = version + 1, copy_at = ?, superseded_by = 0 WHERE draft_id = ?;
 
 -- name: CloseDraft :execrows
-UPDATE drafts SET copy_at = NULL, notice = iif(notice IN ('changedElsewhere', 'changedTwice'), '', notice)
-WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);
+UPDATE draft_sync SET copy_at = NULL, notice = iif(notice IN ('changedElsewhere', 'changedTwice'), '', notice)
+WHERE draft_sync.draft_id = (SELECT d.id FROM drafts AS d WHERE d.id = ? AND d.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = d.id));
 
 -- name: DeleteDraft :execrows
 DELETE FROM drafts WHERE drafts.id = ? AND drafts.user_id = ? AND NOT EXISTS (SELECT 1 FROM outbox AS o WHERE o.draft_id = drafts.id);

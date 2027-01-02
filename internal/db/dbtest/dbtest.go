@@ -256,13 +256,14 @@ var filling = []statement{
 	{0, 0, `INSERT INTO share_log (at, owner_id, actor_id, actor_name, kind, target_id, target_name, action, count) VALUES ('2026-11-01T08:15:00.123Z', ?1, ?1, 'me', 'mailbox', 1, 'INBOX', 'seen', 2)`},
 }
 
-// Times are all columns with a time. Since 0054, each is in Unix milliseconds.
+// Times are all columns with a time. Since 0054, each is in Unix milliseconds. What 0055 has moved is also there with its old table, for AsBefore.
 var Times = map[string][]string{
 	"accounts":         {"created_at", "updated_at"},
 	"addresses":        {"last_at"},
 	"awaited":          {"due_at"},
 	"browsers":         {"last_login"},
 	"draft_copies":     {"later"},
+	"draft_sync":       {"copy_at", "superseded_at"},
 	"drafts":           {"created_at", "updated_at", "copy_at", "superseded_at", "remind_at"},
 	"ended_shares":     {"since", "at"},
 	"events":           {"first_at", "last_at"},
@@ -274,6 +275,7 @@ var Times = map[string][]string{
 	"pgp_keys":         {"created_at"},
 	"pgp_others":       {"added_at"},
 	"push_devices":     {"created_at"},
+	"reminder_state":   {"reminders_since", "reminders_checked_at"},
 	"second_factors":   {"created_at"},
 	"sessions":         {"created_at", "last_seen_at", "expires_at", "confirmed_at"},
 	"share_log":        {"at"},
@@ -422,11 +424,15 @@ func DAVAccount(id, user int64) string {
 		INSERT INTO dav_settings (account_id, login_id, builtin) VALUES (%[1]d, %[1]d, 1);`, id, user)
 }
 
-// AsBefore returns everything for comparing it with a database of an earlier version. Before 44, it puts the tables that 0044 has cut anew together again, with their secrets opened in their
+// AsBefore returns everything for comparing it with a database of an earlier version. Before 55, users and drafts have what 0055 has put into tables of their own. Before 44, it puts the tables that 0044 has cut anew together again, with their secrets opened in their
 // new place. Those in the databases of Filled say where they come from.
 func AsBefore(t testing.TB, database *sql.DB, version int) map[string][]Row {
 	t.Helper()
 	all := Contents(t, database)
+	if version < 55 {
+		all["users"] = Rows(t, database, `SELECT * FROM users AS u JOIN user_settings AS s ON s.user_id = u.id JOIN reminder_state AS r ON r.user_id = u.id ORDER BY u.id`)
+		all["drafts"] = Rows(t, database, `SELECT * FROM drafts AS d JOIN draft_sync AS s ON s.draft_id = d.id ORDER BY d.id`)
+	}
 	if version > 43 {
 		return all
 	}

@@ -338,8 +338,8 @@ Playwright brings them, with a fixed version in the `Makefile`. It is none of th
   parchment, terracotta, ochre, sky), the default; **Neutral**, the grey look of
   before; **Contrast**, for poor sight. The default also counts for a theme that is
   gone: its rules match without any theme, and with no weight, so that all others win.
-- **Light, dark or as the system,** per user, in `users.theme` and
-  `users.color_mode`. The server does not know which themes there are. The `dark:` variant
+- **Light, dark or as the system,** per user, in `user_settings.theme` and
+  `user_settings.color_mode`. The server does not know which themes there are. The `dark:` variant
   follows `data-mode` on `<html>`, not the media query; nothing needs it so far. A change
   reaches the other windows of the user as `preferences.changed`.
 - **Before the first paint** `web/public/theme.js` sets `data-theme` and

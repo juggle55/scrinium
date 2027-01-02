@@ -189,15 +189,15 @@ overrides:
       - {column: tasks.done, go_type: bool}
       - {column: users.admin, go_type: bool}
       - {column: subscriptions.remind, go_type: bool}
-      - {column: users.birthdays, go_type: bool}
-      - {column: users.tasks_in_calendar, go_type: bool}
-      - {column: users.birthdays_hidden, go_type: bool}
-      - {column: users.conversations, go_type: bool}
-      - {column: users.formatting, go_type: bool}
+      - {column: user_settings.birthdays, go_type: bool}
+      - {column: user_settings.tasks_in_calendar, go_type: bool}
+      - {column: user_settings.birthdays_hidden, go_type: bool}
+      - {column: user_settings.conversations, go_type: bool}
+      - {column: user_settings.formatting, go_type: bool}
       - {column: users.locked, go_type: bool}
-      - {column: users.mark_seen_on_open, go_type: bool}
-      - {column: users.reminders, go_type: bool}
-      - {column: users.unread_badge, go_type: bool}
+      - {column: user_settings.mark_seen_on_open, go_type: bool}
+      - {column: user_settings.reminders, go_type: bool}
+      - {column: user_settings.unread_badge, go_type: bool}
       # Numbers that Go keeps in another type.
       - {column: mail_settings.imap_port, go_type: int}
       - {column: mail_settings.smtp_port, go_type: int}
@@ -208,9 +208,9 @@ overrides:
       - {column: passkeys.algorithm, go_type: {import: github.com/juggle55/scrinium/internal/webauthn, type: Algorithm}}
       - {column: passkeys.counter, go_type: uint32}
       - {column: subscriptions.failures, go_type: int}
-      - {column: users.undo_seconds, go_type: int}
-      - {column: users.sync_folders_minutes, go_type: int}
-      - {column: users.sync_dav_minutes, go_type: int}
-      - {column: users.sync_feeds_minutes, go_type: int}
+      - {column: user_settings.undo_seconds, go_type: int}
+      - {column: user_settings.sync_folders_minutes, go_type: int}
+      - {column: user_settings.sync_dav_minutes, go_type: int}
+      - {column: user_settings.sync_feeds_minutes, go_type: int}
       - {column: accounts.sync_folders_minutes, go_type: int}
       - {column: accounts.sync_dav_minutes, go_type: int}

@@ -735,7 +735,7 @@ func TestPace(t *testing.T) {
 			e.must(e.user.Create("Lists", nil))
 			choose := func(minutes int) {
 				t.Helper()
-				_, err := e.db.Exec(`UPDATE users SET sync_folders_minutes = ?`, minutes)
+				_, err := e.db.Exec(`UPDATE user_settings SET sync_folders_minutes = ?`, minutes)
 				e.must(err)
 			}
 			stays := func(mailbox, want string) {

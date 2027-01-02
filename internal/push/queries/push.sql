@@ -20,9 +20,9 @@ SELECT COUNT(*) FROM push_devices WHERE user_id = ? AND session_id <> ?;
 -- name: StartReminders :exec
 -- Reminders start with the first device. What was due before is not made up for.
 -- Without a time zone, the one from before stays.
-UPDATE users SET time_zone = COALESCE(NULLIF(CAST(@time_zone AS TEXT), ''), time_zone),
-    reminders_since = iif(EXISTS (SELECT 1 FROM push_devices AS d WHERE d.user_id = users.id), reminders_since, CAST(@now AS INTEGER))
-WHERE users.id = @user_id;
+UPDATE reminder_state SET time_zone = COALESCE(NULLIF(CAST(@time_zone AS TEXT), ''), time_zone),
+    reminders_since = iif(EXISTS (SELECT 1 FROM push_devices AS d WHERE d.user_id = reminder_state.user_id), reminders_since, CAST(@now AS INTEGER))
+WHERE reminder_state.user_id = @user_id;
 
 -- name: PutDevice :exec
 INSERT INTO push_devices (user_id, session_id, endpoint_hash, subscription_enc, contact, name, language, created_at)
@@ -62,12 +62,12 @@ WHERE w.notify AND NOT w.hidden AND (w.account_id = CAST(@account_id AS INTEGER)
 -- name: Target :one
 -- unread is -1 if the user does not want to see it.
 SELECT d.user_id, d.endpoint_hash, d.subscription_enc, d.contact,
-    CAST((SELECT COALESCE(NULLIF(u.language, ''), d.language) FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS language,
-    CAST((SELECT u.notify_detail FROM users AS u WHERE u.id = d.user_id) AS TEXT) AS notify_detail,
+    CAST((SELECT COALESCE(NULLIF(u.language, ''), d.language) FROM user_settings AS u WHERE u.user_id = d.user_id) AS TEXT) AS language,
+    CAST((SELECT u.notify_detail FROM user_settings AS u WHERE u.user_id = d.user_id) AS TEXT) AS notify_detail,
     CAST((SELECT iif(u.unread_badge, (SELECT COUNT(*) FROM messages AS m JOIN mailboxes AS b ON b.id = m.mailbox_id JOIN accounts AS a ON a.id = b.account_id JOIN mail_settings AS ms ON ms.account_id = a.id
-        WHERE a.enabled AND ((a.user_id = u.id AND ms.notify) OR EXISTS (SELECT 1 FROM working_shares AS w
-            WHERE w.grantee_id = u.id AND w.notify AND NOT w.hidden AND (w.account_id = a.id OR w.mailbox_id = b.id))) AND b.role = 'inbox' AND NOT m.seen
-            AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = u.id)), -1) FROM users AS u WHERE u.id = d.user_id) AS INTEGER) AS unread
+        WHERE a.enabled AND ((a.user_id = u.user_id AND ms.notify) OR EXISTS (SELECT 1 FROM working_shares AS w
+            WHERE w.grantee_id = u.user_id AND w.notify AND NOT w.hidden AND (w.account_id = a.id OR w.mailbox_id = b.id))) AND b.role = 'inbox' AND NOT m.seen
+            AND NOT EXISTS (SELECT 1 FROM seen_here AS h WHERE h.message_id = m.id AND h.user_id = u.user_id)), -1) FROM user_settings AS u WHERE u.user_id = d.user_id) AS INTEGER) AS unread
 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > @now AND d.id = @id;
 
 -- name: ForgetSubscription :exec
@@ -75,12 +75,12 @@ FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires
 DELETE FROM push_devices WHERE id = ? AND endpoint_hash = ?;
 
 -- name: TimeZone :one
-SELECT time_zone FROM users WHERE id = ?;
+SELECT time_zone FROM reminder_state WHERE user_id = ?;
 
 -- name: RemindedUsers :many
-SELECT u.id, u.time_zone, u.reminders_checked_at, u.reminders_since FROM users AS u
-WHERE u.reminders AND EXISTS (SELECT 1 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > @now AND d.user_id = u.id)
-ORDER BY u.id;
+SELECT r.user_id, r.time_zone, r.reminders_checked_at, r.reminders_since FROM reminder_state AS r JOIN user_settings AS u ON u.user_id = r.user_id
+WHERE u.reminders AND EXISTS (SELECT 1 FROM push_devices AS d JOIN sessions AS s ON s.id = d.session_id WHERE s.expires_at > @now AND d.user_id = r.user_id)
+ORDER BY r.user_id;
 
 -- name: MarkShown :execrows
 INSERT OR IGNORE INTO shown_reminders (user_id, mark, at, expires_at) VALUES (?, ?, ?, ?);
@@ -102,7 +102,7 @@ SELECT EXISTS (SELECT 1 FROM accounts AS a JOIN mailboxes AS b ON b.account_id =
         WHERE w.grantee_id = @user_id AND w.permission = 'write' AND (w.account_id = a.id OR (i.account_id = a.id AND i.role = 'inbox')))));
 
 -- name: SetRemindersChecked :exec
-UPDATE users SET reminders_checked_at = ? WHERE id = ?;
+UPDATE reminder_state SET reminders_checked_at = ? WHERE user_id = ?;
 
 -- name: DeleteOldReminders :exec
 DELETE FROM shown_reminders WHERE expires_at < @now;

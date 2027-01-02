@@ -249,7 +249,7 @@ func TestChosenPace(t *testing.T) {
 	}
 	choose := func(minutes int) {
 		t.Helper()
-		b.Exec(fmt.Sprintf(`UPDATE users SET sync_feeds_minutes = %d WHERE id = 1`, minutes))
+		b.Exec(fmt.Sprintf(`UPDATE user_settings SET sync_feeds_minutes = %d WHERE user_id = 1`, minutes))
 		if err := b.Service.PaceChanged(t.Context(), 1, minutes); err != nil {
 			t.Fatal(err)
 		}

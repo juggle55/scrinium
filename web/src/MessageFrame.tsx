@@ -32,18 +32,26 @@ export default function MessageFrame({ srcDoc, whole, fit = false }: Props) {
   const active = useRef(fit);
   active.current = fit && !original;
   const observer = useRef<ResizeObserver>(undefined);
-  useEffect(() => () => observer.current?.disconnect(), []);
+  const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    // The message can be loaded before this runs. In development, React also clears up once and begins again, and nobody would
+    // measure the height any more.
+    if (observer.current && frame.current) {
+      watch(frame.current);
+    }
+    return () => observer.current?.disconnect();
+  }, []);
 
-  function watch(frame: HTMLIFrameElement) {
+  function watch({ contentDocument: page }: HTMLIFrameElement) {
     observer.current?.disconnect();
-    const root = frame.contentDocument?.documentElement;
+    const root = page?.documentElement;
     if (!root) {
       return;
     }
     let changes = 0;
     let last = 0;
     let width = root.clientWidth;
-    inside.current = fitting(frame.contentDocument!);
+    inside.current = fitting(page);
     const makeFit = () => active.current && inside.current?.fit() && setFitted(true);
     makeFit();
     observer.current = new ResizeObserver(() => {
@@ -90,6 +98,7 @@ export default function MessageFrame({ srcDoc, whole, fit = false }: Props) {
         </div>
       )}
       <iframe
+        ref={frame}
         title={t.message.text}
         sandbox={`${common} allow-same-origin`}
         referrerPolicy="no-referrer"

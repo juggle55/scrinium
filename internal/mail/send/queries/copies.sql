@@ -65,6 +65,10 @@ UPDATE draft_copies SET later = ? WHERE id = ?;
 -- name: ForgetCopy :exec
 DELETE FROM draft_copies WHERE id = ?;
 
+-- name: ForgetCopyAt :execrows
+-- Only if it is still where someone has looked: the sync changes the place when a folder gets another name.
+DELETE FROM draft_copies WHERE id = ? AND mailbox = ? AND uidvalidity = ? AND uid = ?;
+
 -- name: SetNotice :exec
 UPDATE draft_sync SET notice = ? WHERE draft_id = ?;
 

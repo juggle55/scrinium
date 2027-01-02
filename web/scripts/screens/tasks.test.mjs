@@ -300,6 +300,7 @@ inBrowser("due tasks in the calendar", "/calendar/week/2026-12-24", wide, async 
   await until(page, "all('label').some((l) => l.innerText.includes('Aufgaben im Kalender'))");
   await ask(page, "all('label').find((l) => l.innerText.includes('Aufgaben im Kalender')).querySelector('input').click()");
   await until(page, "!all('label').find((l) => l.innerText.includes('Aufgaben im Kalender')).querySelector('input').checked");
+  await happens(() => api.asked.some((a) => a.startsWith("PATCH /preferences"))); // the page does not wait for the server
   await go(page, "/calendar/week/2026-12-24");
   await until(page, "all('[data-event]').length > 0");
   assert.equal(await ask(page, "all('[data-due]').length"), 0);

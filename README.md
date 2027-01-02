@@ -31,7 +31,7 @@ family or a few friends who run it on a small server of their own.
 
 - **You keep your providers.** Mail stays on your mail servers, and calendars and contacts on a calendar server: that of your provider, or
   [Radicale](https://radicale.org/), which runs next to Scrinium.
-- **It is small.** One program with one SQLite file, and about 40 MB of memory after the start. A Raspberry Pi is enough.
+- **It is small.** One program with one SQLite file, and about 40 MB of memory after the start. It also runs on a Raspberry Pi.
 - **It is private.** No AI features, and no images from strangers until you allow them.
 
 > [!NOTE]
@@ -210,7 +210,7 @@ loginctl enable-linger "$USER"   # keeps it running after you log out
 
 **Everything above works,** but there is no version 1.0 yet. Make [backups](docs/backup.md), and read the [changelog](CHANGELOG.md) before you update.
 
-**It is written with an AI.** Most commits are made together with Claude, and say so. [`CLAUDE.md`](CLAUDE.md) has the rules it works by, and
+**It is written with an AI.** Nearly every commit is made together with Claude, and says so. [`CLAUDE.md`](CLAUDE.md) has the rules it works by, and
 [the task briefs](docs/tasks/README.md) say what was built and why.
 
 **Each change is tested** with real mail and calendar servers (Dovecot, GreenMail, Radicale and RustiCal), and the pages in Chrome, Firefox and the engine of Safari. You can see
@@ -220,9 +220,10 @@ the results [on GitHub](https://github.com/juggle55/scrinium/actions).
 
 - Begin with an account that is not your most important one.
 - Use an app password where your provider has them. You can take it back at any time.
-- Let Scrinium be reached only in your own network or through a VPN.
+- Let Scrinium be reached only in your own network or through a VPN. Other devices need [HTTPS](docs/reverse-proxy.md) there, too.
 
-Something does not work, or something is missing? [Open an issue](https://github.com/juggle55/scrinium/issues).
+Something does not work, or something is missing? [Open an issue](https://github.com/juggle55/scrinium/issues). If it is about security, please
+[tell it in private](SECURITY.md) first.
 
 ## Developing
 

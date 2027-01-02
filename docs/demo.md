@@ -22,10 +22,13 @@ With Cloudflare Pages, which does the latter by itself, connect this repository 
 | Build output directory | `dist-demo` |
 | Environment variable | `NODE_VERSION` = `24` |
 
-It builds the demo again after every push.
+It builds the demo again after every push. Then put its address into the [README](../README.md), where a comment waits for it.
+
+`web/scripts/demo.test.mjs` builds the demo and looks at it in Chrome with every `make test`, because the made-up API changes with the tests of the app. What visitors see first is in
+`web/locales` under `demo`.
 
 ## What is different
 
-- It is always the morning of 24 December 2026, because the made-up data belongs to that day.
+- It is always 24 December 2026, because the made-up data belongs to that day: nine in the morning in Berlin, and another time of day elsewhere.
 - Attachments of messages are empty.
 - The made-up API knows only as much as the tests ask for. What it does not know says so, or does nothing.

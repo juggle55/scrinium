@@ -636,11 +636,17 @@ func (w *worker) announce(ctx context.Context, box cache.SyncBox, arrived []cach
 // compareUIDs returns the messages of the open folder that are not cached,
 // newest first, and the cached ones that are gone.
 func (w *worker) compareUIDs(ctx context.Context, c *conn, mailboxID int64) (missing []imap.UID, gone []uint32, err error) {
-	found, err := searchUIDs(c.Client, &imap.SearchCriteria{})
+	// The cached ones first: the user can move a message here at any time, and then it is on the server before it is cached. The
+	// other way round, it would look as if it was gone.
+	cached, err := w.cache.UIDs(ctx, mailboxID)
 	if err != nil {
 		return nil, nil, err
 	}
-	cached, err := w.cache.UIDs(ctx, mailboxID)
+	// And a folder that is open may show an older state until it is asked for news (Dovecot does).
+	if err := c.Noop().Wait(); err != nil {
+		return nil, nil, err
+	}
+	found, err := searchUIDs(c.Client, &imap.SearchCriteria{})
 	if err != nil {
 		return nil, nil, err
 	}

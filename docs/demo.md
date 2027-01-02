@@ -12,17 +12,18 @@ make demo   # writes web/dist-demo
 The result is nothing but files, so any host of static pages will do. It has to be at the top of a domain, such as `demo.example.org`: Scrinium does not work in a folder, such as
 `example.github.io/scrinium/`. Addresses such as `/calendar` have to lead to `index.html`.
 
-With Cloudflare Pages, which does the latter by itself, connect this repository and enter:
+[Ours](https://scrinium-demo.scrinium.workers.dev) is at Cloudflare, as a Worker that has only files. Under "Workers & Pages", choose "Create application", connect this repository and enter:
 
 | | |
 |---|---|
-| Production branch | `main` |
-| Root directory | `web` |
+| Project name | `scrinium-demo` |
 | Build command | `npm run build:demo` |
-| Build output directory | `dist-demo` |
-| Environment variable | `NODE_VERSION` = `24` |
+| Deploy command | `npx wrangler deploy` |
+| Preview builds | off, or every branch is built |
+| Path, under "Advanced settings" | `web` |
+| Variable, in the same place | `NODE_VERSION` = `24` |
 
-It builds the demo again after every push. Then put its address into the [README](../README.md), where a comment waits for it.
+`web/wrangler.jsonc` says the rest: where the files are, and that all other addresses lead to `index.html`. The project has to have the name that is in there. Cloudflare builds the demo again after every push to `main`.
 
 `web/scripts/demo.test.mjs` builds the demo and looks at it in Chrome with every `make test`, because the made-up API changes with the tests of the app. What visitors see first is in
 `web/locales` under `demo`.

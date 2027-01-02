@@ -13,9 +13,7 @@
 [![Version](https://img.shields.io/github/v/tag/juggle55/scrinium?label=version&sort=semver)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/github/license/juggle55/scrinium)](LICENSE)
 
-<!-- Once the demo is online (docs/demo.md), put its address here and remove this comment:
-**[Try the demo](https://DEMO-ADDRESS)**: made-up mail, no login, nothing to install
--->
+**[Try the demo](https://scrinium-demo.scrinium.workers.dev)**: made-up mail, no login, nothing to install
 
 [Install](#install) · [How far it is](#how-far-it-is) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 

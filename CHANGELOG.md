@@ -9,6 +9,7 @@
   when the server says that something has changed. So it also shows at once in other windows if you change an account or a template.
 - **The date next to the scroll bar** is also shown if you scroll further than one screen with the wheel or a finger, and not only while you pull the bar.
 - **The mouse turns into a finger** over everything that can be clicked, and not only over some of it.
+- **Fixed: the notice that something was taken back** could come late and replace a newer one, so that you could not take that back any more.
 - **Fixed: Shift and Enter in formatted mail** began a new paragraph in Safari on a Mac, and not only a new line.
 
 ## v0.21.0

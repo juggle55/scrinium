@@ -1886,7 +1886,7 @@
     "noRepeats": "Der Kalenderserver dieser Liste speichert keine Aufgaben, die sich wiederholen.",
     "isDone": "„{title}“ ist erledigt",
     "isOpen": "„{title}“ ist wieder offen",
-    "nextOn": "Erledigt. Das nächste Mal am {date}.",
+    "nextOn": "Erledigt. Das nächste Mal am {date}",
     "created": "Aufgabe hinzugefügt",
     "saved": "Aufgabe gespeichert",
     "removed": "Aufgabe gelöscht",

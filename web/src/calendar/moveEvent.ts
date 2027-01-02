@@ -1,6 +1,6 @@
 // Stores that an event was moved, with the questions of the form.
 
-import { notify, showDialog } from "../actions";
+import { notify, notifyLater, showDialog } from "../actions";
 import { api, ApiError, type CalendarEvent, type CalendarEventDetails, type EventRefusal, type SavedEvent } from "../api";
 import { language, say, t } from "../i18n";
 import { eventsKey, outboxQuery, reloadCalendar } from "../queries";
@@ -72,16 +72,17 @@ export async function moveEvent(event: CalendarEvent, pull: Pull, timeZone: stri
     // Two series do not become one again, and what was dropped is gone.
     const final = scope.following || saved.request.dropMisfits;
     const undo = async () => {
+      const tell = notifyLater();
       // It says so when the event is there again. Pulled before that, it would count as changed by someone else.
       try {
         const back = await store(event.eventId, request(now, before, saved.event.etag), timeZone);
         await reload();
         if (back) {
-          notify(back.warning ? say(back.warning) : t.form.movedBack, !!back.warning);
+          tell(back.warning ? say(back.warning) : t.form.movedBack, !!back.warning);
         }
       } catch (err) {
         await reload();
-        notify(t.form.notMovedBack({ reason: reason(err) }), true);
+        tell(t.form.notMovedBack({ reason: reason(err) }), true);
       }
     };
     notify(saved.warning ? say(saved.warning) : saved.request.notify === "send" ? t.notices.savedAndSent : t.form.moved, !!saved.warning, final ? undefined : () => void undo());

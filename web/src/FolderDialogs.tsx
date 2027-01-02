@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { closeDialog, notify, reloadMail } from "./actions";
+import { closeDialog, notify, notifyLater, reloadMail } from "./actions";
 import { api, ApiError, type CreatedFolder, type FolderContents, type Mailbox } from "./api";
 import { folderLabel, leafName, parentOf, possibleParents } from "./folders";
 import { locale, say, t } from "./i18n";
@@ -94,11 +94,12 @@ export function FolderDialog({ accountId, folder, onCreated }: { accountId: numb
 }
 
 async function takeBack(run: () => Promise<unknown>) {
+  const tell = notifyLater();
   try {
     await run();
-    notify(t.folder.undone);
+    tell(t.folder.undone);
   } catch (err) {
-    notify((err as Error).message, true);
+    tell((err as Error).message, true);
   }
   await reloadMail();
 }

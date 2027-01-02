@@ -1886,7 +1886,7 @@
     "noRepeats": "The calendar server of this list does not store repeating tasks.",
     "isDone": "“{title}” is done",
     "isOpen": "“{title}” is open again",
-    "nextOn": "Done. Next on {date}.",
+    "nextOn": "Done. Next on {date}",
     "created": "Task added",
     "saved": "Task saved",
     "removed": "Task deleted",

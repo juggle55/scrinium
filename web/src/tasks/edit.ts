@@ -1,6 +1,6 @@
 // Changing tasks: ticking off, deleting and taking back.
 
-import { notify } from "../actions";
+import { notify, notifyLater } from "../actions";
 import { api, ApiError, type Task, type TaskDetails, type TaskRefusal } from "../api";
 import { currentZone } from "../calendar/zone.ts";
 import { say, t } from "../i18n";
@@ -50,13 +50,14 @@ export async function tick(task: Task, done = !task.done): Promise<void> {
 }
 
 async function takeBack(undo: string) {
+  const tell = notifyLater();
   try {
     await api.undoTask({ undo }, { timeZone: currentZone() });
     await reloadTasks();
-    notify(t.tasks.restored);
+    tell(t.tasks.restored);
   } catch (err) {
     void reloadTasks();
-    notify(t.form.notRestored({ reason: reason(err) }), true);
+    tell(t.form.notRestored({ reason: reason(err) }), true);
   }
 }
 

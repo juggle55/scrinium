@@ -94,6 +94,19 @@ export function notify(text: string, failed = false, undo?: () => void, undoLabe
   update({ notice: { key: ++lastKey, text, failed, undo, undoLabel, seconds } });
 }
 
+/**
+ * For what takes a while, such as taking something back: says how it went, unless the user has done something else since and is told of
+ * that, which may have its own "Undo". A failure is always said.
+ */
+export function notifyLater() {
+  const before = lastKey;
+  return (text: string, failed = false) => {
+    if (failed || lastKey === before || !store.get().notice) {
+      notify(text, failed);
+    }
+  };
+}
+
 /** Whether a notice offers to take something back that is about to be done. No other one should take its place. */
 export const canTakeBack = () => !!store.get().notice?.seconds;
 
@@ -307,6 +320,7 @@ function tell(messages: Target[], results: ActionResult[], failure: string, text
 }
 
 async function undo(results: ActionResult[]) {
+  const tell = notifyLater();
   update({ notice: undefined });
   let failed = 0;
   let reason = "";
@@ -329,9 +343,9 @@ async function undo(results: ActionResult[]) {
   }
   await reloadMail();
   if (failed > 0) {
-    notify(t.actions.notMovedBack({ n: failed, reason }), true);
+    tell(t.actions.notMovedBack({ n: failed, reason }), true);
   } else {
-    notify(t.actions.movedBack({ n: results.length }));
+    tell(t.actions.movedBack({ n: results.length }));
   }
 }
 

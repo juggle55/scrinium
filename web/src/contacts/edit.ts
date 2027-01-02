@@ -1,6 +1,6 @@
 // Opening, deleting and restoring contacts.
 
-import { notify } from "../actions";
+import { notify, notifyLater } from "../actions";
 import { api, ApiError, type Address, type ContactDetails } from "../api";
 import { t } from "../i18n";
 import { contactKey, contactsQuery, reloadContacts } from "../queries";
@@ -80,11 +80,12 @@ export async function removeContact(c: ContactDetails): Promise<boolean> {
 }
 
 async function restore(undo: string) {
+  const tell = notifyLater();
   try {
     changed((await api.undoDeleteContact({ undo })).contact);
-    notify(t.contactForm.restored);
+    tell(t.contactForm.restored);
   } catch (err) {
-    notify(t.form.notRestored({ reason: reason(err) }), true);
+    tell(t.form.notRestored({ reason: reason(err) }), true);
     reloadContacts();
   }
 }

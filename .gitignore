@@ -2,6 +2,7 @@
 /bin/
 /web/dist/*
 !/web/dist/.gitkeep
+/web/dist-demo/
 
 # local data (make run / make dev-api)
 /.data/

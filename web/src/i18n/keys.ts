@@ -634,6 +634,12 @@ export type Texts = {
   copied: (args: { text: string }) => string;
   copy: (args: { text: string }) => string;
   delete: string;
+  demo: {
+    install: string;
+    start: string;
+    text: string;
+    title: string;
+  };
   discard: string;
   duplicates: {
     about: string;

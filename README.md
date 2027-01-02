@@ -13,7 +13,11 @@
 [![Version](https://img.shields.io/github/v/tag/juggle55/scrinium?label=version&sort=semver)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/github/license/juggle55/scrinium)](LICENSE)
 
-[Install](#install) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
+<!-- Once the demo is online (docs/demo.md), put its address here and remove this comment:
+**[Try the demo](https://DEMO-ADDRESS)**: made-up mail, no login, nothing to install
+-->
+
+[Install](#install) · [How far it is](#how-far-it-is) · [Documentation](docs/README.md) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -25,8 +29,14 @@
 Scrinium shows the mail accounts you already have in one inbox, with your calendars, tasks and contacts next to them. It is made for one person, a
 family or a few friends who run it on a small server of their own.
 
-**Your data stays where it is.** Mail stays on your mail servers, and calendars and contacts on a calendar server: that of your provider, or
-[Radicale](https://radicale.org/), which runs next to Scrinium. Scrinium itself is one program with one SQLite file.
+- **You keep your providers.** Mail stays on your mail servers, and calendars and contacts on a calendar server: that of your provider, or
+  [Radicale](https://radicale.org/), which runs next to Scrinium.
+- **It is small.** One program with one SQLite file, and about 40 MB of memory after the start. A Raspberry Pi is enough.
+- **It is private.** No AI features, and no images from strangers until you allow them.
+
+> [!NOTE]
+> Scrinium is young: the first version is from December 2026, and nobody from outside has reviewed its security. Most of its code was written with an AI.
+> [How far it is](#how-far-it-is) says what that means for you.
 
 ## What it can do
 
@@ -194,10 +204,25 @@ loginctl enable-linger "$USER"   # keeps it running after you log out
 
 - **Not a mail server.** It needs accounts somewhere else.
 - **Not a help desk:** messages cannot be assigned to someone, and there are no tickets.
-- **No AI features.**
+- **Not an AI assistant.** Nothing in it reads, sorts or writes your mail with a language model.
 
-**How far it is:** everything above works, and each change is tested with real mail and calendar servers (Dovecot, GreenMail, Radicale and RustiCal). But Scrinium is
-young, and there is no version 1.0 yet. Nobody from outside has reviewed its security. Make [backups](docs/backup.md), and read the [changelog](CHANGELOG.md) before you update.
+## How far it is
+
+**Everything above works,** but there is no version 1.0 yet. Make [backups](docs/backup.md), and read the [changelog](CHANGELOG.md) before you update.
+
+**It is written with an AI.** Most commits are made together with Claude, and say so. [`CLAUDE.md`](CLAUDE.md) has the rules it works by, and
+[the task briefs](docs/tasks/README.md) say what was built and why.
+
+**Each change is tested** with real mail and calendar servers (Dovecot, GreenMail, Radicale and RustiCal), and the pages in Chrome, Firefox and the engine of Safari. You can see
+the results [on GitHub](https://github.com/juggle55/scrinium/actions).
+
+**Nobody from outside has reviewed its security.** Scrinium has the passwords of your mail accounts, encrypted with a key that you keep apart from the data. If you want to be careful:
+
+- Begin with an account that is not your most important one.
+- Use an app password where your provider has them. You can take it back at any time.
+- Let Scrinium be reached only in your own network or through a VPN.
+
+Something does not work, or something is missing? [Open an issue](https://github.com/juggle55/scrinium/issues).
 
 ## Developing
 

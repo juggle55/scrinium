@@ -663,9 +663,9 @@ inBrowser("an event that a finger holds goes to another day and time, and back",
   assert.equal(await ask(page, time("document.querySelector('[data-target]').innerText")), "Do. 24. Dez., 07:30–08:15");
   // Over the next day and further: the element where the touch began is gone by then.
   await page.fingers([[p.x + 20, p.y + 20]], [[p.x + p.day, p.y + p.hour]]);
-  await until(page, "document.querySelector('[data-target]')?.innerText === 'Fr., 25. Dez., 08:30–09:15 Uhr'");
+  await until(page, `${time("document.querySelector('[data-target]')?.innerText")} === "Fr. 25. Dez., 08:30–09:15"`);
   await page.fingers([[p.x + p.day, p.y + 1.5 * p.hour]], [[p.x + p.day, p.y + 2 * p.hour]]);
-  await until(page, "document.querySelector('[data-target]')?.innerText === 'Fr., 25. Dez., 09:30–10:15 Uhr'");
+  await until(page, `${time("document.querySelector('[data-target]')?.innerText")} === "Fr. 25. Dez., 09:30–10:15"`);
   assert.equal(await scrolled(page), top);
   assert.equal(puts(api).length, 0);
   await page.fingers([]);
@@ -686,7 +686,7 @@ inBrowser("a finger that stays on free time pulls a new event, and one that does
   await until(page, `${drawn} && ${time("document.querySelector('[data-target]')?.innerText")} === "Fr. 25. Dez., 11:00–12:00"`);
   const top = await scrolled(page);
   await page.fingers([[x - 40, y + 60]], [[x - 90, y + 2.5 * 48]]);
-  await until(page, `document.querySelector('[data-target]')?.innerText === "Fr., 25. Dez., 11:00–13:45 Uhr"`);
+  await until(page, `${time("document.querySelector('[data-target]')?.innerText")} === "Fr. 25. Dez., 11:00–13:45"`);
   assert.equal(await scrolled(page), top);
   await page.fingers([]);
   await formOpen(page);

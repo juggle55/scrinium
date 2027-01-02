@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, drawer, happens, inBrowser, phone, press, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, drawer, happens, inBrowser, phone, press, quiet, time, tooSmall, until, wide } from "../browser.mjs";
 import { field, fill, panel, pick } from "../panel.mjs";
 
 const rows = "all('[data-task]').length > 0";
@@ -141,7 +141,7 @@ inBrowser("one click ticks off, and can be taken back", "/tasks/today", wide, as
   await until(page, `!!${row(7)}`);
   // A repeating one goes on.
   await press(page, box(3));
-  await until(page, `${notice}.includes("Das nächste Mal am Do., 31. Dez.")`);
+  await until(page, `${time(notice)}.includes("Das nächste Mal am Do. 31. Dez.")`);
   await until(page, `!${row(3)}`);
   assert.equal(api.toDo.tasks.find((t) => t.id === 3).done, false);
   // What is done can be opened again.
@@ -150,6 +150,26 @@ inBrowser("one click ticks off, and can be taken back", "/tasks/today", wide, as
   await press(page, box(10));
   await until(page, `!${row(10)}`);
   assert.equal(api.toDo.tasks.find((t) => t.id === 10).done, false);
+}, T);
+
+inBrowser("taking something back says nothing in the place of what is newer", "/tasks/today", wide, async (page, api) => {
+  await until(page, rows);
+  await press(page, box(7));
+  await until(page, `${notice}.includes("„Candles“ ist erledigt")`);
+  await until(page, `!${row(7)}`);
+  // The answer takes long, and the user goes on.
+  const answer = api.slowDown("POST /tasks/undo");
+  await click(page, "Rückgängig");
+  await until(page, `${notice} === ""`);
+  await press(page, box(2));
+  await until(page, `${notice}.includes("„Call the parish hall“ ist erledigt")`);
+  answer();
+  await happens(() => api.asked.some((a) => a.startsWith("POST /tasks/undo")));
+  await quiet(api);
+  assert.match(await ask(page, notice), /„Call the parish hall“ ist erledigt\s+Rückgängig/);
+  // Without anything newer, it is said.
+  await click(page, "Rückgängig");
+  await until(page, `${notice}.includes("Alles ist wie vorher")`);
 }, T);
 
 inBrowser("ticking off what someone else has changed", "/tasks/today", wide, async (page, api) => {

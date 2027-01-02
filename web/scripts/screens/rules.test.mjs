@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe } from "node:test";
-import { ask, click, happens, inBrowser, phone, quiet, tooSmall, until, wide } from "../browser.mjs";
+import { ask, click, happens, inBrowser, phone, quiet, tooSmall, until, wide, time } from "../browser.mjs";
 import { at, dialog, discard, entry, field, pick, sent, stay, type } from "../settings.mjs";
 import { notice } from "../writing.mjs";
 
@@ -11,7 +11,7 @@ const rule = (text, then = {}, change = {}) => ({ off: false, any: false, if: [{
 const rules = [rule("one", { folder: "Travel" }), rule("two", { trash: true }), rule("three", { read: true })];
 const reply = { on: true, until: "2027-01-06T08:00:00.000Z", subject: "Nicht da", text: "Bis Januar!", days: 7 };
 
-const says = (text, yes = true) => `document.querySelector("main").innerText.includes(${JSON.stringify(text)}) === ${yes}`;
+const says = (text, yes = true) => `${time('document.querySelector("main").innerText')}.includes(${JSON.stringify(text)}) === ${yes}`;
 const shown = "[...document.querySelectorAll('main li[data-rule] label > span')].map((s) => s.innerText.split('“')[0].split('„')[1]).join()";
 const puts = (api, id = 1) => sent(api, `PUT /accounts/${id}/rules`);
 const box = (name) => `[...document.querySelectorAll("main input[type=checkbox]")].find((c) => (c.ariaLabel ?? c.closest("label").innerText.trim()) === ${JSON.stringify(name)})`;
@@ -182,15 +182,15 @@ inBrowser("a holiday reply is switched on, shown everywhere, and switched off", 
   const set = (name, value) => ask(page, `(() => { const f = ${field(name)}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(f, "${value}"); f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   await set("Bis", "2027-01-06T08:00");
   await click(page, "Einschalten");
-  await until(page, says("Eingeschaltet bis Mi., 6. Jan., 08:00"));
+  await until(page, says("Eingeschaltet bis Mi. 6. Jan., 08:00"));
   // The time is that of the browser, which is in Berlin.
   assert.deepEqual(puts(api)[0].reply, { on: true, subject: "", text: "Bin im Urlaub.", days: 3, until: "2027-01-06T07:00:00.000Z" });
 
   await click(page, "Zurück zu den Konten");
-  await until(page, says("Abwesenheitsantwort: Eingeschaltet bis Mi., 6. Jan., 08:00"));
+  await until(page, says("Abwesenheitsantwort: Eingeschaltet bis Mi. 6. Jan., 08:00"));
   for (const path of ["/mailbox/100", "/"]) {
     await ask(page, `(history.pushState(null, "", "${path}"), dispatchEvent(new Event("popstate")))`);
-    await until(page, `folders()?.querySelector("[data-away]")?.innerText.includes("Abwesenheitsantwort bis Mi., 6. Jan., 08:00")`);
+    await until(page, `${time(`folders()?.querySelector("[data-away]")?.innerText`)}.includes("Abwesenheitsantwort bis Mi. 6. Jan., 08:00")`);
   }
   await ask(page, `folders().querySelector("[data-away]").click()`);
   await until(page, at(page1));
